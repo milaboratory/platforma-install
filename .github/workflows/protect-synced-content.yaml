@@ -1,0 +1,32 @@
+# terraform/ and helm/ come from the Platforma release: the release pipeline
+# pushes a tag, and update-main copies them to main. A pull request that
+# changes them fails: make the change in the Platforma release process instead.
+# All other files of this repository are changed here, as usual.
+name: protect synced content
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: check for changes in synced folders
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          changed="$(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename')"
+          violations="$(grep -E '^(terraform|helm)/' <<<"${changed}" || true)"
+          if [ -n "${violations}" ]; then
+            echo "::error::terraform/ and helm/ come from the Platforma release. Do not change them here."
+            echo "${violations}"
+            exit 1
+          fi
+          echo "No changes in synced folders."

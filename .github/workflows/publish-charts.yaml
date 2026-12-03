@@ -1,0 +1,76 @@
+# Publish the Helm charts of a release to oci://ghcr.io/<this repository>.
+#
+# The Platforma release pipeline pushes a tag vX.Y.Z (its commit carries the
+# CI of main, so this workflow runs on the tag push). This workflow packages
+# each chart in helm/charts of the tag and pushes it at the version in its
+# Chart.yaml. A published version never changes:
+#   - the version is not in the registry: push it;
+#   - the version is in the registry with the same content: skip it (a
+#     release that did not change the chart);
+#   - the version is in the registry with other content: fail. A chart change
+#     needs a new chart version.
+name: publish charts
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-charts
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.4
+
+      - name: log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "${TOKEN}" | helm registry login ghcr.io --username "${ACTOR}" --password-stdin
+
+      - name: publish
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          registry="oci://ghcr.io/${REPOSITORY,,}"
+          work="${RUNNER_TEMP}/charts"
+          for dir in helm/charts/*/; do
+            name="$(basename "${dir}")"
+            version="$(sed -nE 's/^version:[[:space:]]*"?([^"[:space:]]+)"?.*/\1/p' "${dir}Chart.yaml")"
+            rm -rf "${work}" && mkdir -p "${work}/new" "${work}/old"
+            helm package "${dir}" -d "${work}" >/dev/null
+            tar -xzf "${work}/${name}-${version}.tgz" -C "${work}/new"
+
+            if out="$(helm pull "${registry}/${name}" --version "${version}" -d "${work}/old" 2>&1)"; then
+              tar -xzf "${work}/old/${name}-${version}.tgz" -C "${work}/old"
+              rm -f "${work}/old/${name}-${version}.tgz"
+              if diff -r "${work}/new" "${work}/old" >/dev/null; then
+                echo "${name} ${version}: already published with the same content, skipped"
+                continue
+              fi
+              diff -r "${work}/new" "${work}/old" || true
+              echo "::error::chart ${name} ${version} changed without a version bump: ${registry}/${name}:${version} has other content"
+              exit 1
+            fi
+            if ! grep -qiE 'not found|manifest unknown|404' <<<"${out}"; then
+              echo "::error::cannot check ${registry}/${name}:${version}: ${out}"
+              exit 1
+            fi
+
+            helm push "${work}/${name}-${version}.tgz" "${registry}"
+            echo "${name} ${version}: published"
+          done
