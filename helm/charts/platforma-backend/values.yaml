@@ -479,3 +479,4 @@ validation:
   #   - at install, each referenced Secret exists and has its key.
   # Set false only when the installing user cannot read Secrets.
   checkSecrets: true
+# guard test: changed without a version bump
