@@ -1,33 +1,39 @@
-# Publish the Helm charts of a release to oci://ghcr.io/<this repository>.
+# Release of a tag vX.Y.Z pushed by the Platforma release pipeline.
 #
-# The Platforma release pipeline pushes a tag vX.Y.Z (its commit carries the
-# CI of main, so this workflow runs on the tag push). This workflow packages
-# each chart in helm/charts of the tag and pushes it at the version in its
-# Chart.yaml. A published version never changes:
-#   - the version is not in the registry: push it;
-#   - the version is in the registry with the same content: skip it (a
-#     release that did not change the chart);
-#   - the version is in the registry with other content: fail. A chart change
-#     needs a new chart version.
-name: publish charts
+# The tag commit has main as the parent, with only terraform/ and helm/
+# replaced, so it carries this workflow and the tag push runs it.
+#
+# 1. publish: package each chart in helm/charts of the tag and push it to
+#    oci://ghcr.io/<this repository> at the version in its Chart.yaml. A
+#    published version never changes:
+#      - the version is not in the registry: push it;
+#      - the version is in the registry with the same content: skip it;
+#      - the version is in the registry with other content: fail. A chart
+#        change needs a new chart version.
+# 2. update-main, only after a successful publish: when the tag is the highest
+#    v* tag by semver, main gets terraform/ and helm/ of the tag in a new commit
+#    "release: vX.Y.Z". All other files of main stay. A lower tag, for example
+#    a patch of an older line, does not change main. The rule is in
+#    .github/scripts/update-main.sh.
+name: release
 
 on:
   push:
     tags:
       - "v*"
-  workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
-
-concurrency:
-  group: publish-charts
-  cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: publish-charts
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 
@@ -74,3 +80,27 @@ jobs:
             helm push "${work}/${name}-${version}.tgz" "${registry}"
             echo "${name} ${version}: published"
           done
+
+  update-main:
+    # main reflects the latest PUBLISHED tag: no update when the publish failed.
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: update-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: update main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q --tags --force origin
+          .github/scripts/update-main.sh "${TAG}"
