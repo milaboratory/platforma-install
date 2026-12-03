@@ -1,0 +1,474 @@
+# =============================================================================
+# The backend Deployment
+# =============================================================================
+{{- include "platforma-backend.validate" . }}
+{{- include "platforma-backend.validateSecrets" . }}
+{{- $psType := include "platforma-backend.primaryStorageType" . }}
+{{- $ps := .Values.primaryStorage }}
+{{- $secrets := include "platforma-backend.path.secrets" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "platforma-backend.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "platforma-backend.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platforma-backend.selectorLabels" . | nindent 8 }}
+        {{- range $k, $v := .Values.backend.podLabels }}
+        {{ $k | quote }}: {{ toString $v | quote }}
+        {{- end }}
+      annotations:
+        checksum/job-template: {{ include (print $.Template.BasePath "/configmap-job-template.yaml") . | sha256sum }}
+        checksum/watch-config: {{ include (print $.Template.BasePath "/configmap-watch-config.yaml") . | sha256sum }}
+        {{- with .Values.backend.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with include "platforma-backend.imagePullSecrets" . }}
+      imagePullSecrets:
+        {{- . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "platforma-backend.serviceAccountName" . }}
+      # OnRootMismatch: no recursive chown of the volumes at each start when the
+      # root of the volume has the group already.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.runAs.user }}
+        runAsGroup: {{ .Values.runAs.group }}
+        fsGroup: {{ .Values.runAs.group }}
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+        - name: platforma
+          image: {{ include "platforma-backend.image" . | quote }}
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: {{ .Values.runAs.user }}
+            runAsGroup: {{ .Values.runAs.group }}
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          args:
+            # Listen on all interfaces of the pod.
+            - "--listen-address=0.0.0.0"
+            - "--monitoring-ip=0.0.0.0"
+            # Paths
+            - "--main-root={{ include "platforma-backend.path.main" . }}"
+            - "--db-dir={{ include "platforma-backend.path.database" . }}"
+            - "--work-dir={{ include "platforma-backend.path.workStorage" . }}"
+            - "--packages-dir={{ include "platforma-backend.path.workspace" . }}/packages"
+            - "--use-symlinks=never"
+            # Primary storage
+            {{- if eq $psType "s3" }}
+            {{- $prefix := trimAll "/" (default "" $ps.s3.prefix | toString) }}
+            {{- if $ps.s3.endpoint }}
+            - "--primary-storage-s3={{ trimSuffix "/" $ps.s3.endpoint }}/{{ $ps.s3.bucket }}{{ if $prefix }}/{{ $prefix }}{{ end }}"
+            {{- else }}
+            - "--primary-storage-s3=s3://{{ $ps.s3.bucket }}{{ if $prefix }}/{{ $prefix }}{{ end }}"
+            {{- end }}
+            {{- with $ps.s3.region }}
+            - "--primary-storage-s3-region={{ . }}"
+            {{- end }}
+            {{- with $ps.s3.externalEndpoint }}
+            - "--primary-storage-s3-external-endpoint={{ . }}"
+            {{- end }}
+            {{- if eq (toString $ps.s3.dataIntegrityChecks) "false" }}
+            - "--primary-storage-s3-no-data-integrity"
+            {{- end }}
+            {{- else }}
+            {{- $prefix := trimAll "/" (default "" $ps.gcs.prefix | toString) }}
+            - "--primary-storage-gcs=gs://{{ $ps.gcs.bucket }}{{ if $prefix }}/{{ $prefix }}{{ end }}"
+            - "--primary-storage-gcs-project-id={{ $ps.gcs.projectID }}"
+            - "--primary-storage-gcs-service-account={{ $ps.gcs.serviceAccount }}"
+            {{- end }}
+            # Kubernetes runner
+            - "--k8s-job-template={{ include "platforma-backend.path.templates" . }}/job-template.yaml"
+            - "--k8s-watch-config={{ include "platforma-backend.path.templates" . }}/watch-config.yaml"
+            - "--k8s-namespace={{ .Release.Namespace }}"
+            - "--runner-max-cpu-request={{ .Values.jobs.maxRequest.cpu }}"
+            - "--runner-max-memory-request={{ .Values.jobs.maxRequest.memory }}"
+            - "--k8s-image-pull-max-retries={{ .Values.jobs.imagePullMaxRetries }}"
+            - "--runner-max-job-attempts={{ .Values.jobs.scheduling.maxAttempts }}"
+            # Without GPU jobs the backend does not use it.
+            - "--k8s-gpu-schedule-timeout={{ .Values.jobs.scheduling.gpuTimeout }}"
+            # The statistics of the instance come from its ClusterQueues. Each
+            # name goes once: the backend adds the quota of all names.
+            {{- if .Values.jobs.queueStatistics }}
+            {{- range uniq (list .Values.jobs.clusterQueues.ui.name .Values.jobs.clusterQueues.batch.name) }}
+            - "--k8s-kueue-cluster-queue={{ . }}"
+            {{- end }}
+            {{- end }}
+            - "--runner-enable-docker"
+            {{- if include "platforma-backend.scratchEnabled" . }}
+            # Scratch volumes
+            - "--has-scratch-space"
+            - "--k8s-max-scratch-request={{ .Values.volumes.scratch.maxSize }}"
+            {{- with .Values.volumes.scratch.minSize }}
+            - "--k8s-min-scratch-request={{ . }}"
+            {{- end }}
+            {{- end }}
+            # GPU: the backend does not detect GPUs in Kubernetes.
+            {{- if include "platforma-backend.gpuEnabled" . }}
+            {{- $gpu := .Values.jobs.maxRequest.gpu }}
+            - "--runner-gpu-available=enabled"
+            - "--runner-gpu-max-vram-request={{ $gpu.vram }}"
+            - "--k8s-gpu-max-cpu-request={{ $gpu.cpu }}"
+            - "--k8s-gpu-max-memory-request={{ $gpu.memory }}"
+            {{- else }}
+            - "--runner-gpu-available=disabled"
+            {{- end }}
+            # The four backend queues run on Kubernetes.
+            - "--queue-runner=ui-tasks:k8s"
+            - "--queue-runner=light:k8s"
+            - "--queue-runner=medium:k8s"
+            - "--queue-runner=heavy:k8s"
+            # Registries
+            {{- with .Values.registries.defaultDockerRegistry }}
+            - "--default-docker-registry={{ . }}"
+            {{- end }}
+            {{- range .Values.registries.trustedDockerRegistries }}
+            - "--trusted-docker-registry={{ . }}"
+            {{- end }}
+            {{- with .Values.registries.assetsRegistryURL }}
+            - "--assets-registry-url={{ . }}"
+            {{- end }}
+            # Logging
+            {{- if include "platforma-backend.logsEnabled" . }}
+            - "--log-dst=dir://{{ include "platforma-backend.path.logs" . }}"
+            {{- with .Values.logging.rotation.size }}
+            - "--log-rotation-size={{ . }}"
+            {{- end }}
+            {{- with .Values.logging.rotation.count }}
+            - "--log-rotation-backups={{ . }}"
+            {{- end }}
+            {{- end }}
+            {{- if .Values.logging.treeChangelog.enabled }}
+            {{- if include "platforma-backend.logsEnabled" . }}
+            - "--log-tree-changelog-path={{ include "platforma-backend.path.logs" . }}/treechangelog.log"
+            {{- end }}
+            {{- with .Values.logging.treeChangelog.maxSize }}
+            - "--log-tree-changelog-max-size={{ . }}"
+            {{- end }}
+            {{- with .Values.logging.treeChangelog.maxBackups }}
+            - "--log-tree-changelog-max-backups={{ . }}"
+            {{- end }}
+            {{- else }}
+            - "--no-log-tree-changelog"
+            {{- end }}
+            # License and master secret: files from the Secrets.
+            - "--license-file={{ include "platforma-backend.path.license" . }}/{{ .Values.secrets.license.key }}"
+            - "--master-secret-file={{ $secrets }}/master-secret/{{ .Values.secrets.masterSecret.key }}"
+            # Sign-in. Single-user mode gets the token in PL_AUTH_TOKEN.
+            {{- with include "platforma-backend.auth.providerArgs" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            - "--show-user-list-to={{ .Values.auth.showUserListTo }}"
+            {{- if .Values.network.tls.enabled }}
+            # TLS on all listeners.
+            - "--listen-tls={{ $secrets }}/tls/tls.crt,{{ $secrets }}/tls/tls.key"
+            {{- end }}
+            # Data libraries. The file system of the pod is not a library.
+            # The S3 keys of a library are files from its Secret, never values here.
+            - "--no-host-data-library"
+            {{- range $lib := .Values.dataLibraries }}
+            {{- $id := toString $lib.id }}
+            {{- with $lib.name }}
+            - {{ printf "--data-library-name=%s=%s" $id . | quote }}
+            {{- end }}
+            {{- if $lib.pvc }}
+            - "--data-library-fs={{ $id }}={{ include "platforma-backend.path.libraries" $ }}/{{ $id }}"
+            {{- else if $lib.s3 }}
+            {{- $prefix := trimAll "/" (default "" $lib.s3.prefix | toString) }}
+            {{- if $lib.s3.endpoint }}
+            - "--data-library-s3={{ $id }}={{ trimSuffix "/" $lib.s3.endpoint }}/{{ $lib.s3.bucket }}{{ if $prefix }}/{{ $prefix }}/{{ end }}"
+            {{- else }}
+            - "--data-library-s3={{ $id }}=s3://{{ $lib.s3.bucket }}{{ if $prefix }}/{{ $prefix }}/{{ end }}"
+            {{- end }}
+            {{- with $lib.s3.region }}
+            - "--data-library-s3-region={{ $id }}={{ . }}"
+            {{- end }}
+            {{- if (default (dict) (default (dict) $lib.s3.secret).accessKey).name }}
+            {{- $keys := include "platforma-backend.path.libraryKeys" (dict "ctx" $ "id" $id) }}
+            - "--data-library-s3-key-file={{ $id }}={{ $keys }}/access-key"
+            - "--data-library-s3-secret-file={{ $id }}={{ $keys }}/secret-key"
+            {{- end }}
+            {{- with $lib.s3.externalEndpoint }}
+            - "--data-library-s3-external-endpoint={{ $id }}={{ . }}"
+            {{- end }}
+            {{- if eq (toString $lib.s3.dataIntegrityChecks) "false" }}
+            - "--data-library-s3-no-data-integrity={{ $id }}=true"
+            {{- end }}
+            {{- else if $lib.gcs }}
+            {{- $prefix := trimAll "/" (default "" $lib.gcs.prefix | toString) }}
+            - "--data-library-gcs={{ $id }}=gs://{{ $lib.gcs.bucket }}{{ if $prefix }}/{{ $prefix }}{{ end }}"
+            - "--data-library-gcs-project-id={{ $id }}={{ $lib.gcs.projectID }}"
+            - "--data-library-gcs-service-account={{ $id }}={{ $lib.gcs.serviceAccount }}"
+            {{- end }}
+            {{- end }}
+            # Debug API: always on. debug: true opens it to the cluster.
+            - "--debug-enabled"
+            - "--debug-port=9091"
+            {{- if .Values.debug }}
+            - "--debug-ip=0.0.0.0"
+            - "--log-level=debug"
+            - "--keep-workdirs=24h"
+            {{- else }}
+            - "--debug-ip=127.0.0.1"
+            {{- end }}
+            {{- range .Values.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          # No HTTP port (--listen-http-port, 6347): the backend opens it only
+          # for a primary storage on the local file system. The chart uses S3
+          # or GCS.
+          ports:
+            - name: grpc
+              containerPort: 6345
+              protocol: TCP
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+            - name: debug
+              containerPort: 9091
+              protocol: TCP
+          env:
+            - name: PL_LICENSE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.license.name }}
+                  key: {{ .Values.secrets.license.key }}
+            {{- if include "platforma-backend.auth.singleUser" . }}
+            {{- $t := include "platforma-backend.secretRef" (dict "ref" .Values.auth.singleUser.token "key" "token") | fromYaml }}
+            - name: PL_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $t.name }}
+                  key: {{ $t.key }}
+            {{- end }}
+            {{- if eq $psType "s3" }}
+            {{- $sec := default (dict) $ps.s3.secret }}
+            {{- if (default (dict) $sec.accessKey).name }}
+            - name: PL_PRIMARY_STORAGE_S3_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $sec.accessKey.name }}
+                  key: {{ $sec.accessKey.key }}
+            - name: PL_PRIMARY_STORAGE_S3_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $sec.secretKey.name }}
+                  key: {{ $sec.secretKey.key }}
+            {{- end }}
+            {{- end }}
+            {{- if include "platforma-backend.caBundleEnabled" . }}
+            {{- include "platforma-backend.caBundleEnv" . | trim | nindent 12 }}
+            {{- end }}
+            {{- range $key, $value := .Values.env.variables }}
+            - name: {{ $key }}
+              value: {{ $value | toString | quote }}
+            {{- end }}
+            {{- range .Values.env.secretVariables }}
+            - name: {{ .name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secret.name }}
+                  key: {{ .secret.key }}
+            {{- end }}
+            {{- range .Values.env.configMapVariables }}
+            - name: {{ .name }}
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ .configMap.name }}
+                  key: {{ .configMap.key }}
+            {{- end }}
+          # The probes use the HTTP health check GET /health on the metrics
+          # listener (9090). It answers 200 only when the backend serves, so a
+          # backend that is up but does not serve fails the probe. With
+          # network.tls the listener serves HTTPS only. Kubernetes does not
+          # check the certificate of an HTTPS probe.
+          {{- $probeScheme := ternary "HTTPS" "HTTP" (eq (toString .Values.network.tls.enabled) "true") }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: metrics
+              scheme: {{ $probeScheme }}
+            initialDelaySeconds: 5
+            periodSeconds: 3
+            timeoutSeconds: 5
+            failureThreshold: 600
+          livenessProbe:
+            httpGet:
+              # Only the gRPC server: a restart does not help other components.
+              path: /health?service=GRPC
+              port: metrics
+              scheme: {{ $probeScheme }}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: metrics
+              scheme: {{ $probeScheme }}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          volumeMounts:
+            - name: database
+              mountPath: {{ include "platforma-backend.path.database" . }}
+            - name: workspace
+              mountPath: {{ include "platforma-backend.path.workspace" . }}
+              {{- with include "platforma-backend.workspaceSubPathPrefix" . }}
+              subPath: {{ trimSuffix "/" . }}
+              {{- end }}
+            - name: main-storage
+              mountPath: {{ include "platforma-backend.path.main" . }}
+            - name: job-template
+              mountPath: {{ include "platforma-backend.path.templates" . }}/job-template.yaml
+              subPath: job-template.yaml
+              readOnly: true
+            - name: watch-config
+              mountPath: {{ include "platforma-backend.path.templates" . }}/watch-config.yaml
+              subPath: watch-config.yaml
+              readOnly: true
+            - name: license
+              mountPath: {{ include "platforma-backend.path.license" . }}
+              readOnly: true
+            - name: master-secret
+              mountPath: {{ $secrets }}/master-secret
+              readOnly: true
+            {{- if include "platforma-backend.logsEnabled" . }}
+            - name: logs
+              mountPath: {{ include "platforma-backend.path.logs" . }}
+            {{- end }}
+            {{- if .Values.network.tls.enabled }}
+            - name: tls
+              mountPath: {{ $secrets }}/tls
+              readOnly: true
+            {{- end }}
+            {{- if include "platforma-backend.caBundleEnabled" . }}
+            - name: ca-bundle
+              mountPath: {{ .Values.caBundle.filePath }}
+              subPath: {{ .Values.caBundle.configMap.key }}
+              readOnly: true
+            {{- end }}
+            {{- with include "platforma-backend.auth.providerVolumeMounts" . | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- range $i, $lib := .Values.dataLibraries }}
+            {{- if $lib.pvc }}
+            - name: data-library-{{ $i }}
+              mountPath: {{ include "platforma-backend.path.libraries" $ }}/{{ $lib.id }}
+              {{- with $lib.pvc.subPath }}
+              subPath: {{ trimAll "/" . }}
+              {{- end }}
+              readOnly: true
+            {{- end }}
+            {{- if (default (dict) (default (dict) (default (dict) $lib.s3).secret).accessKey).name }}
+            - name: data-library-{{ $i }}-s3-keys
+              mountPath: {{ include "platforma-backend.path.libraryKeys" (dict "ctx" $ "id" (toString $lib.id)) }}
+              readOnly: true
+            {{- end }}
+            {{- end }}
+      volumes:
+        - name: database
+          persistentVolumeClaim:
+            claimName: {{ include "platforma-backend.pvcName" (dict "ctx" . "volume" "database") }}
+        - name: workspace
+          persistentVolumeClaim:
+            claimName: {{ include "platforma-backend.workspacePvcName" . }}
+        - name: main-storage
+          emptyDir: {}
+        - name: job-template
+          configMap:
+            name: {{ include "platforma-backend.fullname" . }}-job-template
+        - name: watch-config
+          configMap:
+            name: {{ include "platforma-backend.fullname" . }}-watch-config
+        - name: license
+          secret:
+            secretName: {{ .Values.secrets.license.name }}
+            items:
+              - key: {{ .Values.secrets.license.key }}
+                path: {{ .Values.secrets.license.key }}
+        - name: master-secret
+          secret:
+            secretName: {{ .Values.secrets.masterSecret.name }}
+            items:
+              - key: {{ .Values.secrets.masterSecret.key }}
+                path: {{ .Values.secrets.masterSecret.key }}
+        {{- if include "platforma-backend.logsEnabled" . }}
+        - name: logs
+          persistentVolumeClaim:
+            claimName: {{ include "platforma-backend.pvcName" (dict "ctx" . "volume" "logs") }}
+        {{- end }}
+        {{- if .Values.network.tls.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ .Values.network.tls.secret.name }}
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+        {{- end }}
+        {{- if include "platforma-backend.caBundleEnabled" . }}
+        - name: ca-bundle
+          configMap:
+            name: {{ .Values.caBundle.configMap.name }}
+        {{- end }}
+        {{- with include "platforma-backend.auth.providerVolumes" . | trim }}
+        {{- . | nindent 8 }}
+        {{- end }}
+        {{- range $i, $lib := .Values.dataLibraries }}
+        {{- if $lib.pvc }}
+        - name: data-library-{{ $i }}
+          persistentVolumeClaim:
+            claimName: {{ $lib.pvc.existingClaim }}
+            readOnly: true
+        {{- end }}
+        {{- $sec := default (dict) (default (dict) $lib.s3).secret }}
+        {{- if (default (dict) $sec.accessKey).name }}
+        {{- /* The access key and the secret key can be in two Secrets. One projected volume holds both. */}}
+        - name: data-library-{{ $i }}-s3-keys
+          projected:
+            {{- /* Read by the user and the group (fsGroup) of the backend; the backend runs as non-root. */}}
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: {{ $sec.accessKey.name }}
+                  items:
+                    - key: {{ $sec.accessKey.key }}
+                      path: access-key
+              - secret:
+                  name: {{ $sec.secretKey.name }}
+                  items:
+                    - key: {{ $sec.secretKey.key }}
+                      path: secret-key
+        {{- end }}
+        {{- end }}
+      {{- $placement := include "platforma-backend.backendPlacement" . | fromYaml }}
+      {{- with $placement.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $placement.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

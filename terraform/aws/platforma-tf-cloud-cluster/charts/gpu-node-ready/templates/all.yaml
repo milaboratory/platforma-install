@@ -1,0 +1,78 @@
+{{- /*
+gpu-node-ready: removes the startup taint of a GPU node when its GPUs are ready.
+
+A new GPU node starts with the startup taint (for example nvidia.com/gpu-not-ready). Job pods do
+not tolerate it, so no GPU job starts on the node before the NVIDIA device plugin reports the GPUs.
+A DaemonSet pod runs on each GPU node. Every 10 seconds it reads the allocatable nvidia.com/gpu of
+its node. When the value is above 0, it removes the taint. A poll is simple and needs no watch of
+the node; 10 seconds is a short delay compared with the start of a node.
+The ServiceAccount has the right to read and patch nodes: the pod changes the taints of its node.
+*/ -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Name }}
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: {{ .Release.Name }} }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: {{ .Release.Name }} }
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      priorityClassName: system-node-critical
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      {{- /* The pod tolerates all taints, also the startup taint that it removes. */}}
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: taint-remover
+          image: {{ .Values.image }}
+          env:
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            - name: STARTUP_TAINT
+              value: {{ .Values.startupTaint | quote }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              while true; do
+                gpus=$(kubectl get node "$NODE_NAME" -o jsonpath='{.status.allocatable.nvidia\.com/gpu}')
+                if [ -n "$gpus" ] && [ "$gpus" != "0" ]; then
+                  kubectl taint node "$NODE_NAME" "${STARTUP_TAINT}-" >/dev/null 2>&1 || true
+                fi
+                sleep 10
+              done
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }

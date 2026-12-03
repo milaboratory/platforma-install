@@ -1,0 +1,26 @@
+apiVersion: v2
+name: platforma-backend
+description: Platforma backend service. One instance in one namespace, on an infrastructure that meets the Platforma infrastructure contract.
+type: application
+version: 0.1.0-exp.1
+appVersion: "5.0.0"
+kubeVersion: ">=1.35.0-0"
+
+keywords:
+  - platforma
+  - bioinformatics
+  - kubernetes
+  - kueue
+
+icon: "https://raw.githubusercontent.com/milaboratory/platforma-helm/main/charts/platforma/logo.svg"
+home: https://platforma.bio
+sources:
+  - https://github.com/milaboratory/platforma-install
+
+maintainers:
+  - name: MiLaboratories
+    email: support@milaboratories.com
+
+annotations:
+  artifacthub.io/license: Proprietary
+  artifacthub.io/operator: "false"

@@ -1,0 +1,45 @@
+# =============================================================================
+# Ingresses: one Ingress for each entry point with an ingress
+# =============================================================================
+# The Ingress controller must route gRPC to the backend. Its settings go in
+# network.entryPoints[].ingress.annotations or in network.service.
+# =============================================================================
+{{- $svc := include "platforma-backend.fullname" . }}
+{{- range $ep := (include "platforma-backend.entryPoints" . | fromYaml).items }}
+{{- if eq $ep.type "ingress" }}
+{{- $ing := $ep.ingress }}
+---
+# Entry point {{ $ep.path }}: {{ $ep.host }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $ep.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: api
+  {{- with $ing.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ $ing.className }}
+  {{- with $ing.tlsSecretName }}
+  tls:
+    - hosts:
+        - {{ $ep.host | quote }}
+      secretName: {{ . }}
+  {{- end }}
+  rules:
+    - host: {{ $ep.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $svc }}
+                port:
+                  name: grpc
+{{- end }}
+{{- end }}

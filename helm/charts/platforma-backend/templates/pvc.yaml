@@ -1,0 +1,40 @@
+# =============================================================================
+# PersistentVolumeClaims: database, logs, workspace
+# =============================================================================
+# helm.sh/resource-policy: keep. "helm uninstall" keeps the claims, so a new
+# install with the same release name gets the same data.
+# volumeName binds the claim to an existing PersistentVolume. The
+# storageClassName of the claim must then be the one of the volume.
+# =============================================================================
+{{- $vols := list
+      (dict "key" "database"  "mode" "ReadWriteOnce")
+      (dict "key" "logs"      "mode" "ReadWriteOnce")
+      (dict "key" "workspace" "mode" "ReadWriteMany") }}
+{{- range $v := $vols }}
+{{- $cfg := index $.Values.volumes $v.key }}
+{{- $used := or (ne $v.key "logs") $cfg.enabled }}
+{{- $existing := and (eq $v.key "workspace") $cfg.existingClaim }}
+{{- if and $used (not $existing) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "platforma-backend.pvcName" (dict "ctx" $ "volume" $v.key) }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $v.key }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - {{ $v.mode }}
+  storageClassName: {{ $cfg.storageClass | default "" | quote }}
+  {{- with $cfg.volumeName }}
+  volumeName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $cfg.size }}
+{{- end }}
+{{- end }}

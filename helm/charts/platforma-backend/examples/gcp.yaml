@@ -1,0 +1,88 @@
+# =============================================================================
+# Example values: Google Cloud (GKE)
+# =============================================================================
+# - Primary storage: a GCS bucket. The backend acts as a Google service account
+#   with Workload Identity. This account signs the download links, so it needs
+#   iam.serviceAccounts.signBlob on itself.
+# - Workspace: the StorageClass platforma-workspace of the infrastructure, on
+#   Filestore (an export with the owner 1010:1010).
+# - External access: one entry point, a route to the Gateway platforma-gateway
+#   of GKE Gateway.
+#
+# All names below are placeholders. Replace them with the names of your
+# infrastructure. The namespace has these Secrets before the install:
+#   platforma-license         (key MI_LICENSE)
+#   platforma-master-secret   (key master-secret)
+#   platforma-oidc            (key client-secret)
+#
+#   helm install platforma oci://ghcr.io/milaboratory/platforma-install/platforma-backend \
+#     --version <chart version> -n platforma -f gcp.yaml
+# =============================================================================
+
+runAs: { user: 1010, group: 1010 }   # the owner of the Filestore export
+
+jobs:
+  # Allocatable of one batch node (for example n2-standard-16: 16 vCPU, 64 GiB).
+  maxRequest:
+    cpu: 15
+    memory: 57Gi
+  serviceAccount:
+    name: platforma-jobs
+    # The jobs do not need Google Cloud permissions.
+    annotations: {}
+
+backend:
+  serviceAccount:
+    name: platforma-backend
+    annotations:
+      iam.gke.io/gcp-service-account: platforma-backend@example-project.iam.gserviceaccount.com
+
+network:
+  entryPoints:
+    - host: platforma.example.com
+      gateway:
+        name: platforma-gateway
+        namespace: platforma-gateway
+        sectionName: platforma
+        implementation: gke-gateway
+
+volumes:
+  database: { storageClass: platforma-database, size: 50Gi }
+  logs: { enabled: true, storageClass: platforma-logs, size: 30Gi }
+  workspace: { storageClass: platforma-workspace, size: 1Ti }
+  # Persistent Disk: the largest volume is 64Ti.
+  scratch: { enabled: true, storageClass: platforma-scratch, minSize: "", maxSize: 64Ti }
+
+primaryStorage:
+  gcs:
+    bucket: example-project-platforma-primary
+    projectID: example-project
+    serviceAccount: platforma-backend@example-project.iam.gserviceaccount.com
+
+dataLibraries:
+  - id: references
+    name: "Reference genomes"
+    gcs:
+      bucket: example-project-references
+      projectID: example-project
+      serviceAccount: platforma-backend@example-project.iam.gserviceaccount.com
+
+# Optional: a remote repository of Artifact Registry as a cache of the software images.
+# registries:
+#   defaultDockerRegistry: europe-west3-docker.pkg.dev/example-project/pl-containers/milaboratories/pl-containers
+
+auth:
+  providers:
+    - name: google
+      title: "Google"
+      description: "Sign in with your company Google account"
+      sso:
+        issuer: https://accounts.google.com
+        clientID: 000000000000-example.apps.googleusercontent.com
+        clientSecret: { name: platforma-oidc, key: client-secret }
+        accessType: offline
+      map:
+        email: email
+      lookUpAttr: email
+      createUsers: true
+      adminUsers: ["admin@example.com"]

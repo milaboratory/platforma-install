@@ -1,0 +1,5 @@
+apiVersion: v2
+name: gpu-node-ready
+description: Removes the startup taint of a GPU node when the device plugin reports its GPUs.
+type: application
+version: 0.1.0

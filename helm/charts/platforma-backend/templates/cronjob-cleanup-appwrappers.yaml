@@ -1,0 +1,86 @@
+{{- if .Values.cleanup.appWrappers.enabled }}
+# =============================================================================
+# CronJob: removal of the finished AppWrappers of this release
+# =============================================================================
+# It removes the AppWrappers with the label app.kubernetes.io/instance of this
+# release, in the phase Succeeded or Failed, older than maxAge. maxAge counts
+# from the creation of the AppWrapper.
+# =============================================================================
+{{- $c := .Values.cleanup.appWrappers }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "platforma-backend.fullname" . }}-cleanup-appwrappers
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cleanup-appwrappers
+spec:
+  schedule: {{ $c.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            {{- include "platforma-backend.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: cleanup-appwrappers
+        spec:
+          serviceAccountName: {{ include "platforma-backend.serviceAccountName" . }}
+          {{- with include "platforma-backend.cleanupImagePullSecrets" . }}
+          imagePullSecrets:
+            {{- . | nindent 12 }}
+          {{- end }}
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: {{ .Values.runAs.user }}
+            runAsGroup: {{ .Values.runAs.group }}
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: cleanup
+              image: "{{ $c.image.repository }}:{{ $c.image.tag }}"
+              imagePullPolicy: {{ default "IfNotPresent" $c.image.pullPolicy }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              env:
+                # kubectl writes its cache in $HOME. The user has no home directory.
+                - name: HOME
+                  value: /tmp
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  MAX_AGE_SECONDS={{ include "platforma-backend.durationSeconds" (dict "value" $c.maxAge "path" "cleanup.appWrappers.maxAge") }}
+                  NOW=$(date +%s)
+                  echo "Remove the finished AppWrappers of release {{ .Release.Name }} older than ${MAX_AGE_SECONDS}s in namespace {{ .Release.Namespace }}"
+                  kubectl get appwrappers.workload.codeflare.dev \
+                    -n {{ .Release.Namespace }} \
+                    -l app.kubernetes.io/instance={{ .Release.Name }} \
+                    -o json | \
+                  jq -r --argjson now "$NOW" --argjson max "$MAX_AGE_SECONDS" '
+                    .items[] |
+                    select(.status.phase == "Succeeded" or .status.phase == "Failed") |
+                    select(
+                      ($now - (.metadata.creationTimestamp | rtrimstr("Z") | strptime("%Y-%m-%dT%H:%M:%S") | mktime)) > $max
+                    ) |
+                    .metadata.name
+                  ' | while read -r name; do
+                    echo "Remove AppWrapper ${name}"
+                    kubectl delete appwrapper.workload.codeflare.dev "${name}" -n {{ .Release.Namespace }} --ignore-not-found
+                  done
+                  echo "Cleanup complete"
+              resources:
+                requests:
+                  cpu: 200m
+                  memory: 512Mi
+                limits:
+                  cpu: 500m
+                  memory: 2Gi
+{{- end }}

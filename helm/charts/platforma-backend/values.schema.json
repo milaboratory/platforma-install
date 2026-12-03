@@ -1,0 +1,1328 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": {
+      "type": "object"
+    },
+    "debug": {
+      "type": "boolean"
+    },
+    "runAs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "user": {
+          "type": "integer"
+        },
+        "group": {
+          "type": "integer"
+        }
+      }
+    },
+    "jobs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "clusterQueues": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ui": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "priorityClass": {
+                  "type": "string"
+                }
+              }
+            },
+            "batch": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "priorityClasses": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "low": {
+                      "type": "string"
+                    },
+                    "normal": {
+                      "type": "string"
+                    },
+                    "high": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "scheduling": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxAttempts": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            },
+            "warmupTimeout": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            },
+            "gpuTimeout": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            }
+          }
+        },
+        "secrets": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "description": "A reference {name} to an object in the namespace."
+        },
+        "queueStatistics": {
+          "type": "boolean"
+        },
+        "maxRequest": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cpu": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "description": "Whole CPU cores of one batch node: an integer of 1 or more. null means not set, and the render stops with a message."
+            },
+            "memory": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            },
+            "gpu": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "vram": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "number"
+                  ]
+                },
+                "cpu": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "Whole CPU cores of one GPU node (an integer of 1 or more)."
+                },
+                "memory": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "number"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "imagePullMaxRetries": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pullSecrets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "description": "An image pull Secret {name} in the namespace.",
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "podAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "serviceAccount": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "create": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string"
+            },
+            "annotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "registries": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defaultDockerRegistry": {
+          "type": "string"
+        },
+        "trustedDockerRegistries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "assetsRegistryURL": {
+          "type": "string"
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entryPoints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "gateway": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "sectionName": {
+                    "type": "string"
+                  },
+                  "implementation": {
+                    "type": "string"
+                  },
+                  "annotations": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "integer",
+                        "number",
+                        "boolean"
+                      ]
+                    }
+                  }
+                }
+              },
+              "ingress": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "className": {
+                    "type": "string"
+                  },
+                  "annotations": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "integer",
+                        "number",
+                        "boolean"
+                      ]
+                    }
+                  },
+                  "tlsSecret": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "A reference {name} to an object in the namespace."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "backendSecurityPolicy": {
+          "type": "string"
+        },
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "annotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number",
+                  "boolean"
+                ]
+              }
+            },
+            "appProtocol": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "secret": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              },
+              "description": "A reference {name} to an object in the namespace."
+            }
+          }
+        }
+      }
+    },
+    "caBundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "configMap": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "description": "A reference {name, key} to a key of a ConfigMap in the namespace."
+        },
+        "filePath": {
+          "type": "string"
+        }
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "license": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "description": "A reference {name, key} to a key of a Secret in the namespace."
+        },
+        "masterSecret": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "description": "A reference {name, key} to a key of a Secret in the namespace."
+        }
+      }
+    },
+    "volumes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "database": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "storageClass": {
+              "type": "string"
+            },
+            "size": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            },
+            "volumeName": {
+              "type": "string"
+            }
+          }
+        },
+        "logs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "storageClass": {
+              "type": "string"
+            },
+            "size": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            },
+            "volumeName": {
+              "type": "string"
+            }
+          }
+        },
+        "workspace": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "storageClass": {
+              "type": "string"
+            },
+            "size": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            },
+            "volumeName": {
+              "type": "string"
+            },
+            "existingClaim": {
+              "type": "string"
+            },
+            "subPath": {
+              "type": "string"
+            }
+          }
+        },
+        "scratch": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "storageClass": {
+              "type": "string"
+            },
+            "minSize": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            },
+            "maxSize": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "primaryStorage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "s3": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bucket": {
+              "type": "string"
+            },
+            "region": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "endpoint": {
+              "type": "string"
+            },
+            "externalEndpoint": {
+              "type": "string"
+            },
+            "dataIntegrityChecks": {
+              "type": "boolean"
+            },
+            "secret": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "accessKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "A reference {name, key} to a key of a Secret in the namespace."
+                },
+                "secretKey": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "A reference {name, key} to a key of a Secret in the namespace."
+                }
+              }
+            }
+          }
+        },
+        "gcs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bucket": {
+              "type": "string"
+            },
+            "projectID": {
+              "type": "string"
+            },
+            "prefix": {
+              "type": "string"
+            },
+            "serviceAccount": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "dataLibraries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "s3": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "bucket": {
+                "type": "string"
+              },
+              "region": {
+                "type": "string"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "endpoint": {
+                "type": "string"
+              },
+              "externalEndpoint": {
+                "type": "string"
+              },
+              "dataIntegrityChecks": {
+                "type": "boolean"
+              },
+              "secret": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "accessKey": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "A reference {name, key} to a key of a Secret in the namespace."
+                  },
+                  "secretKey": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "A reference {name, key} to a key of a Secret in the namespace."
+                  }
+                }
+              }
+            }
+          },
+          "gcs": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "bucket": {
+                "type": "string"
+              },
+              "projectID": {
+                "type": "string"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "serviceAccount": {
+                "type": "string"
+              }
+            }
+          },
+          "pvc": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "existingClaim": {
+                "type": "string"
+              },
+              "subPath": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "backend": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": {
+              "type": "string"
+            },
+            "tag": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            },
+            "pullPolicy": {
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "pullSecrets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "description": "An image pull Secret {name} in the namespace.",
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "nodeSelector": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "tolerations": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "A list of Kubernetes objects. Kubernetes validates their fields."
+        },
+        "affinity": {
+          "type": "object",
+          "description": "A Kubernetes object. Kubernetes validates its fields."
+        },
+        "podLabels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "podAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "resources": {
+          "type": "object",
+          "description": "A Kubernetes object. Kubernetes validates its fields."
+        },
+        "serviceAccount": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "create": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string"
+            },
+            "annotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "showUserListTo": {
+          "type": "string",
+          "enum": ["users", "admins", "nobody"]
+        },
+        "singleUser": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "token": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                }
+              },
+              "description": "A reference {name, key} to a key of a Secret in the namespace."
+            }
+          }
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "sso": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "issuer": {
+                    "type": "string"
+                  },
+                  "clientID": {
+                    "type": "string"
+                  },
+                  "clientSecret": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "A reference {name, key} to a key of a Secret in the namespace."
+                  },
+                  "scopes": {
+                    "type": "string"
+                  },
+                  "userIDClaim": {
+                    "type": "string"
+                  },
+                  "redirectPorts": {
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "integer",
+                        "string"
+                      ]
+                    }
+                  },
+                  "resource": {
+                    "type": "string"
+                  },
+                  "prompt": {
+                    "type": "string"
+                  },
+                  "accessType": {
+                    "type": "string"
+                  },
+                  "subjectTokenSource": {
+                    "type": "string"
+                  },
+                  "jwtAlgorithms": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "google": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "groupFetch": {
+                    "type": "boolean"
+                  },
+                  "apiTimeout": {
+                    "type": "string"
+                  },
+                  "apiRetries": {
+                    "type": [
+                      "integer",
+                      "string"
+                    ]
+                  }
+                }
+              },
+              "ldap": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "userDN": {
+                    "type": "string"
+                  },
+                  "bindDN": {
+                    "type": "string"
+                  },
+                  "bindPassword": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "A reference {name, key} to a key of a Secret in the namespace."
+                  },
+                  "baseDN": {
+                    "type": "string"
+                  },
+                  "userFilter": {
+                    "type": "string"
+                  },
+                  "searchRules": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "groupBaseDN": {
+                    "type": "string"
+                  },
+                  "startTLS": {
+                    "type": "boolean"
+                  },
+                  "insecureTLS": {
+                    "type": "boolean"
+                  },
+                  "trustedCA": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "A reference {name, key} to a key of a Secret in the namespace."
+                  },
+                  "clientCert": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "cert": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          }
+                        },
+                        "description": "A reference {name, key} to a key of a Secret in the namespace."
+                      },
+                      "key": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          }
+                        },
+                        "description": "A reference {name, key} to a key of a Secret in the namespace."
+                      }
+                    }
+                  }
+                }
+              },
+              "htpasswd": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "secret": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "A reference {name, key} to a key of a Secret in the namespace."
+                  }
+                }
+              },
+              "map": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "login": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "fullName": {
+                    "type": "string"
+                  },
+                  "groups": {
+                    "type": "string"
+                  }
+                }
+              },
+              "mapFields": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "lookUpAttr": {
+                "type": "string"
+              },
+              "trustUnverifiedEmail": {
+                "type": "boolean"
+              },
+              "createUsers": {
+                "type": "boolean"
+              },
+              "adminUsers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "roles": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "groups": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "groupRegexps": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "attrRegexps": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "extensionFields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "extraArgs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "variables": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "secretVariables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "secret": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string"
+                  }
+                },
+                "description": "A reference {name, key} to a key of a Secret in the namespace."
+              }
+            }
+          }
+        },
+        "configMapVariables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "configMap": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string"
+                  }
+                },
+                "description": "A reference {name, key} to a key of a ConfigMap in the namespace."
+              }
+            }
+          }
+        }
+      }
+    },
+    "logging": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rotation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "size": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            },
+            "count": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        },
+        "treeChangelog": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "maxSize": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
+            },
+            "maxBackups": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "cleanup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "appWrappers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "schedule": {
+              "type": "string"
+            },
+            "maxAge": {
+              "type": "string"
+            },
+            "image": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string"
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "number"
+                  ]
+                },
+                "pullPolicy": {
+                  "type": "string",
+                  "enum": [
+                    "Always",
+                    "IfNotPresent",
+                    "Never"
+                  ]
+                },
+                "pullSecrets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "description": "An image pull Secret {name} in the namespace.",
+                    "required": [
+                      "name"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "checkSecrets": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "platforma-backend values"
+}

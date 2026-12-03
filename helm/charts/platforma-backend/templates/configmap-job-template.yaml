@@ -1,0 +1,339 @@
+# =============================================================================
+# Job template: an AppWrapper with one Job. Kueue admits it.
+# =============================================================================
+# Two template stages:
+#   Helm fills the values of the release at install time.
+#   The backend fills the << >> parts for each job when it creates the job.
+# The node pool of a job (node labels and tolerations) comes from the Kueue
+# ResourceFlavor of its queue. Kueue puts them on the pod at admission.
+# =============================================================================
+{{- $gpu := include "platforma-backend.gpuEnabled" . }}
+{{- $scratch := include "platforma-backend.scratchEnabled" . }}
+{{- $caBundle := include "platforma-backend.caBundleEnabled" . }}
+{{- $subPath := include "platforma-backend.workspaceSubPathPrefix" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "platforma-backend.fullname" . }}-job-template
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" . | nindent 4 }}
+data:
+  job-template.yaml: |
+    apiVersion: workload.codeflare.dev/v1beta2
+    kind: AppWrapper
+    metadata:
+      name: << .JobID >>
+      labels:
+        platforma.bio/job-id: << .JobID >>
+        platforma.bio/resource-id: << .ResourceID >>
+        platforma.bio/instance-id: "<< .InstanceID >>"
+        <<- if .BlockRunID >>
+        platforma.bio/block-run-id: "<< .BlockRunID >>"
+        <<- end >>
+        <<- if .BlockID >>
+        platforma.bio/block-id: "<< .BlockID >>"
+        <<- end >>
+        <<- if .ProjectID >>
+        platforma.bio/project-id: "<< .ProjectID >>"
+        <<- end >>
+        <<- if .UserID >>
+        platforma.bio/user-id: "<< .UserID >>"
+        <<- end >>
+        app.kubernetes.io/managed-by: platforma
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        <<- if eq .PlatformaQueue "ui-tasks" >>
+        kueue.x-k8s.io/queue-name: "{{ include "platforma-backend.kueue.uiQueueName" . }}"
+        kueue.x-k8s.io/priority-class: "{{ .Values.jobs.clusterQueues.ui.priorityClass }}"
+        <<- else if eq .PlatformaQueue "heavy" >>
+        kueue.x-k8s.io/queue-name: "{{ include "platforma-backend.kueue.batchQueueName" . }}"
+        kueue.x-k8s.io/priority-class: "{{ .Values.jobs.clusterQueues.batch.priorityClasses.high }}"
+        <<- else if eq .PlatformaQueue "medium" >>
+        kueue.x-k8s.io/queue-name: "{{ include "platforma-backend.kueue.batchQueueName" . }}"
+        kueue.x-k8s.io/priority-class: "{{ .Values.jobs.clusterQueues.batch.priorityClasses.normal }}"
+        <<- else >>
+        kueue.x-k8s.io/queue-name: "{{ include "platforma-backend.kueue.batchQueueName" . }}"
+        kueue.x-k8s.io/priority-class: "{{ .Values.jobs.clusterQueues.batch.priorityClasses.low }}"
+        <<- end >>
+      annotations:
+        # All pods of a job must be Ready in this time (scheduling, node
+        # scale-up, volumes, image pull). Kubernetes does not restart a failed job.
+        workload.codeflare.dev.appwrapper/warmupGracePeriodDuration: "{{ .Values.jobs.scheduling.warmupTimeout }}"
+        workload.codeflare.dev.appwrapper/failureGracePeriodDuration: "30s"
+        workload.codeflare.dev.appwrapper/retryPausePeriodDuration: "45s"
+        workload.codeflare.dev.appwrapper/retryLimit: "0"
+    spec:
+      components:
+        - template:
+            apiVersion: batch/v1
+            kind: Job
+            metadata:
+              name: << .JobID >>
+              labels:
+                platforma.bio/job-id: << .JobID >>
+                platforma.bio/resource-id: << .ResourceID >>
+                platforma.bio/instance-id: "<< .InstanceID >>"
+                <<- if .BlockRunID >>
+                platforma.bio/block-run-id: "<< .BlockRunID >>"
+                <<- end >>
+                <<- if .BlockID >>
+                platforma.bio/block-id: "<< .BlockID >>"
+                <<- end >>
+                <<- if .ProjectID >>
+                platforma.bio/project-id: "<< .ProjectID >>"
+                <<- end >>
+                <<- if .UserID >>
+                platforma.bio/user-id: "<< .UserID >>"
+                <<- end >>
+                app.kubernetes.io/managed-by: platforma
+            spec:
+              backoffLimit: 0
+              ttlSecondsAfterFinished: 3600
+              template:
+                metadata:
+                  annotations:
+                    # The autoscaler does not remove a node while a job pod runs on it.
+                    cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+                    karpenter.sh/do-not-disrupt: "true"
+                    {{- with .Values.jobs.podAnnotations }}
+                    {{- toYaml . | nindent 20 }}
+                    {{- end }}
+                  labels:
+                    platforma.bio/job-id: << .JobID >>
+                    platforma.bio/resource-id: << .ResourceID >>
+                    platforma.bio/instance-id: "<< .InstanceID >>"
+                    <<- if .BlockRunID >>
+                    platforma.bio/block-run-id: "<< .BlockRunID >>"
+                    <<- end >>
+                    <<- if .BlockID >>
+                    platforma.bio/block-id: "<< .BlockID >>"
+                    <<- end >>
+                    <<- if .ProjectID >>
+                    platforma.bio/project-id: "<< .ProjectID >>"
+                    <<- end >>
+                    <<- if .UserID >>
+                    platforma.bio/user-id: "<< .UserID >>"
+                    <<- end >>
+                    app.kubernetes.io/managed-by: platforma
+                spec:
+                  serviceAccountName: {{ include "platforma-backend.jobServiceAccountName" . }}
+                  {{- with include "platforma-backend.jobImagePullSecrets" . }}
+                  # For a mirror of the software images that needs credentials.
+                  imagePullSecrets:
+                    {{- . | nindent 20 }}
+                  {{- end }}
+                  # OnRootMismatch: no recursive chown of the workspace at each
+                  # job start when the root of the volume has the group already.
+                  securityContext:
+                    runAsNonRoot: true
+                    runAsUser: {{ .Values.runAs.user }}
+                    runAsGroup: {{ .Values.runAs.group }}
+                    fsGroup: {{ .Values.runAs.group }}
+                    fsGroupChangePolicy: OnRootMismatch
+                  restartPolicy: Never
+                  # Jobs run on amd64 nodes only: the job entrypoint is built for linux/amd64.
+                  nodeSelector:
+                    kubernetes.io/arch: amd64
+                  {{- if $gpu }}
+                  <<- if and .Resources .Resources.HasGPU >>
+                  {{- /* A GPU job goes to a GPU node with enough VRAM (required) and
+                         prefers the smallest such node. */}}
+                  affinity:
+                    nodeAffinity:
+                      requiredDuringSchedulingIgnoredDuringExecution:
+                        nodeSelectorTerms:
+                          - matchExpressions:
+                              - key: platforma.bio/gpu-memory-gib
+                                operator: Gt
+                                values:
+                                  - "<< .Resources.GPUMemoryGiBGt >>"
+                      preferredDuringSchedulingIgnoredDuringExecution:
+                        - weight: 100
+                          preference:
+                            matchExpressions:
+                              - key: platforma.bio/gpu-memory-gib
+                                operator: Lt
+                                values:
+                                  - "<< .Resources.GPUMemoryGiBLt >>"
+                  <<- end >>
+                  {{- end }}
+                  containers:
+                    - name: << .ContainerName >>
+                      image: << .Image >>
+                      <<- /* The backend selects the command: job-wrapper from the work
+                             storage, or the job_script.sh entrypoint. */>>
+                      <<- if .Entrypoint >>
+                      command: << toJson .Entrypoint >>
+                      <<- else >>
+                      command: ["/bin/sh"]
+                      args: ["{{ include "platforma-backend.path.scripts" . }}/job_script.sh"]
+                      <<- end >>
+                      workingDir: << .WorkdirAbsPath | quote >>
+                      env:
+                        <<- /* Defaults first: a block that sets one of these variables wins,
+                               because Kubernetes keeps the last entry of a name. The backend
+                               refuses a command that sets TMPDIR or TMP. */>>
+                        <<- if .TmpdirPath >>
+                        - name: TMP
+                          value: << .TmpdirPath | quote >>
+                        - name: TMPDIR
+                          value: << .TmpdirPath | quote >>
+                        <<- else >>
+                        - name: TMP
+                          value: "/tmp"
+                        <<- end >>
+                        - name: HOME
+                          value: << .HomePath | quote >>
+                        - name: PL_JOB_CMD_AND_ARGS
+                          value: << toShellCmd .Command | quote >>
+                        - name: PL_JOB_CMD_AND_ARGS_JSON
+                          value: << toJson .Command | quote >>
+                        - name: PL_JOB_WORKDIR
+                          value: << .WorkdirAbsPath >>
+                        <<- if .StdOutRelativePath >>
+                        - name: PL_JOB_STDOUT_PATH
+                          value: << .WorkdirAbsPath >>/<< .StdOutRelativePath >>
+                        <<- end >>
+                        <<- if .StdErrRelativePath >>
+                        - name: PL_JOB_STDERR_PATH
+                          value: << .WorkdirAbsPath >>/<< .StdErrRelativePath >>
+                        <<- end >>
+                        <<- /* The item list goes by path: one variable cannot hold more
+                               than 131072 bytes. */>>
+                        <<- if .ExpectedItemsFileRelativePath >>
+                        - name: PL_JOB_EXPECTED_ITEMS_FILE
+                          value: << .WorkdirAbsPath >>/<< .ExpectedItemsFileRelativePath >>
+                        <<- end >>
+                        <<- if .CompletionMarkerRelativePath >>
+                        - name: PL_JOB_COMPLETION_MARKER_PATH
+                          value: << .WorkdirAbsPath >>/<< .CompletionMarkerRelativePath >>
+                        <<- end >>
+                        {{- if $caBundle }}
+                        {{- include "platforma-backend.caBundleEnv" . | trim | nindent 24 }}
+                        {{- end }}
+                        {{- if $gpu }}
+                        <<- if and .Resources .Resources.HasGPU >>
+                        - name: NVIDIA_VISIBLE_DEVICES
+                          value: "all"
+                        - name: NVIDIA_DRIVER_CAPABILITIES
+                          value: "compute,utility"
+                        # job_script.sh adds these to PATH and LD_LIBRARY_PATH at start.
+                        - name: PL_GPU_BIN_PATH
+                          value: "/usr/local/nvidia/bin"
+                        - name: PL_GPU_LIB_PATH
+                          value: "/usr/local/nvidia/lib64:/usr/local/nvidia/lib"
+                        - name: PLATFORMA_GPU_MEMORY
+                          value: "<< .Resources.GPUMemory >>"
+                        <<- end >>
+                        {{- end }}
+                        <<- range .Env >>
+                        - name: << .Name >>
+                          <<- if .SecretKey >>
+                          valueFrom:
+                            secretKeyRef:
+                              name: {{ include "platforma-backend.jobSecretName" . }}
+                              key: << .SecretKey >>
+                          <<- else >>
+                          value: << .Value | quote >>
+                          <<- end >>
+                        <<- end >>
+                      securityContext:
+                        runAsNonRoot: true
+                        runAsUser: {{ .Values.runAs.user }}
+                        runAsGroup: {{ .Values.runAs.group }}
+                        allowPrivilegeEscalation: false
+                        capabilities:
+                          drop: ["ALL"]
+                      <<- if .Resources >>
+                      resources:
+                        requests:
+                          <<- if .Resources.CPU >>
+                          cpu: "<< .Resources.CPU >>"
+                          <<- end >>
+                          <<- if .Resources.Memory >>
+                          memory: "<< .Resources.Memory >>"
+                          <<- end >>
+                          {{- if $gpu }}
+                          <<- if .Resources.HasGPU >>
+                          nvidia.com/gpu: "1"
+                          <<- end >>
+                          {{- end }}
+                        limits:
+                          <<- if .Resources.CPU >>
+                          cpu: "<< .Resources.CPU >>"
+                          <<- end >>
+                          <<- if .Resources.Memory >>
+                          memory: "<< .Resources.Memory >>"
+                          <<- end >>
+                          {{- if $gpu }}
+                          <<- if .Resources.HasGPU >>
+                          nvidia.com/gpu: "1"
+                          <<- end >>
+                          {{- end }}
+                      <<- end >>
+                      volumeMounts:
+                        - name: workspace
+                          mountPath: << .WorkdirAbsPath >>
+                          subPath: {{ $subPath }}{{ include "platforma-backend.path.workStorageName" . }}/<< .WorkdirRelPath >>
+                        <<- /* job-wrapper comes read-only from the directory where the backend
+                               put it on the work storage. */>>
+                        <<- if .JobWrapperDirRelPath >>
+                        - name: workspace
+                          mountPath: /opt/platforma/job-wrapper
+                          subPath: {{ $subPath }}{{ include "platforma-backend.path.workStorageName" . }}/<< .JobWrapperDirRelPath >>
+                          readOnly: true
+                        <<- end >>
+                        - name: job-script
+                          mountPath: {{ include "platforma-backend.path.scripts" . }}/job_script.sh
+                          subPath: job_script.sh
+                          readOnly: true
+                        <<- /* /tmp is always a local file system, for named pipes and similar. */>>
+                        - name: temp-volume
+                          mountPath: /tmp
+                        {{- if $scratch }}
+                        <<- if and .Resources .Resources.HasScratch >>
+                        - name: scratch-volume
+                          mountPath: << .ScratchPath | quote >>
+                        <<- end >>
+                        {{- end }}
+                        {{- if $caBundle }}
+                        - name: ca-bundle
+                          mountPath: {{ .Values.caBundle.filePath }}
+                          subPath: {{ .Values.caBundle.configMap.key }}
+                          readOnly: true
+                        {{- end }}
+                        - name: home-volume
+                          mountPath: << .HomePath >>
+                  volumes:
+                    - name: workspace
+                      persistentVolumeClaim:
+                        claimName: {{ include "platforma-backend.workspacePvcName" . }}
+                    - name: job-script
+                      configMap:
+                        name: {{ include "platforma-backend.fullname" . }}-job-script
+                        defaultMode: 0755
+                    - name: temp-volume
+                      emptyDir: {}
+                    {{- if $scratch }}
+                    <<- if and .Resources .Resources.HasScratch >>
+                    # Scratch: a volume for this job only. It goes with the pod.
+                    - name: scratch-volume
+                      ephemeral:
+                        volumeClaimTemplate:
+                          spec:
+                            accessModes: ["ReadWriteOnce"]
+                            storageClassName: {{ .Values.volumes.scratch.storageClass }}
+                            resources:
+                              requests:
+                                storage: "<< .Resources.ScratchFreeSpace >>"
+                    <<- end >>
+                    {{- end }}
+                    {{- if $caBundle }}
+                    - name: ca-bundle
+                      configMap:
+                        name: {{ .Values.caBundle.configMap.name }}
+                    {{- end }}
+                    # HOME has its own volume: dotfiles and caches do not take the
+                    # space of the temporary data.
+                    - name: home-volume
+                      emptyDir: {}

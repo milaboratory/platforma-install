@@ -1,0 +1,149 @@
+# =============================================================================
+# appwrapper: the AppWrapper controller and CRD (MiLaboratories build v1.2.3-milab.1)
+# =============================================================================
+# Install this chart ONE time in each cluster. It needs cluster admin rights.
+# The CRD, the ClusterRoles, the ClusterRoleBindings and the webhook
+# configurations (webhooks.enabled) are cluster-wide objects with fixed names,
+# so a second release in the same cluster fails.
+#
+# Install the chart after Kueue. Kueue schedules the AppWrappers when its
+# integration "workload.codeflare.dev/appwrapper" is on.
+#
+# Recommended namespace: appwrapper-system (the upstream namespace).
+# =============================================================================
+
+# -- The controller image.
+# The default is the MiLaboratories build v1.2.3-milab.1: upstream v1.2.3 plus
+# these fixes (MILAB.md in github.com/milaboratory/appwrapper):
+# - Before the controller fails a workload with "MissingComponent", it reads
+#   the components again from the API server, not from its cache. The cache
+#   can be older than a Job that the controller has just created.
+# - config.appwrapper.maxConcurrentReconciles: more than one reconcile worker.
+# - A status patch carries the resourceVersion of the AppWrapper. Thus a
+#   reconcile that read an old AppWrapper cannot write over a newer status.
+# - The admission and warmup grace periods start when the controller creates
+#   the components, not before.
+# The chart renders "<repository>:<tag>@<digest>". An empty digest gives
+# "<repository>:<tag>". A mirror must hold the same tag and digest.
+# containers.pl-open.science is the proxy of quay.io.
+image:
+  repository: containers.pl-open.science/milaboratories/pl-containers
+  tag: appwrapper-v1.2.3-milab.1
+  digest: sha256:17bd6b488f3455a926ae5925ffffebfb740e68785a08f3370ea4ea392152dd35
+  pullPolicy: IfNotPresent
+
+# -- Image pull Secrets of the controller pod, for a mirror that needs credentials.
+# Each entry is { name: <Secret> } in the namespace of the release.
+imagePullSecrets: []
+
+# -- Resources of the controller.
+# Upstream sets 64Mi/128Mi of memory. The controller keeps all AppWrappers,
+# Jobs and Pods that it watches in its cache, so its memory grows with the
+# number of jobs. 128Mi is too small for a busy cluster.
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "2"
+    memory: 1Gi
+
+# -- Number of controller pods. Leader election selects one active pod.
+replicas: 1
+
+# -- Log level of the controller (zap). Upstream: 2.
+logLevel: 2
+
+# -- Placement of the controller pod. Default: the upstream architecture and OS
+# affinity, no node selector, no tolerations (the pool without taints).
+nodeSelector: {}
+tolerations: []
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/arch
+              operator: In
+              values: [amd64, arm64, ppc64le, s390x]
+            - key: kubernetes.io/os
+              operator: In
+              values: [linux]
+priorityClassName: ""
+podAnnotations: {}
+podLabels: {}
+
+# -- The admission webhooks of AppWrapper. Off by default.
+# Platforma does not need them: only the backend creates AppWrappers, and the
+# backend sets all fields of each AppWrapper itself.
+# The mutating webhook adds the labels with the name and the UID of the user to
+# a new AppWrapper, and the default queue (config.appwrapper.defaultQueueName).
+# The validating webhook checks the AppWrapper: its objects are in its own
+# namespace, it holds no other AppWrapper, it has 1 to 8 well-formed PodSets,
+# and an update does not change its components. With
+# config.appwrapper.userRBACAdmissionCheck, it also checks that the user who
+# creates an AppWrapper can create each object in it. Without this check, a
+# user who can create AppWrappers can make the controller create objects that
+# the user cannot create directly (for example Pods in a namespace where the
+# user has no rights on Pods).
+# Set true in a cluster where other users or tools also create AppWrappers.
+# With true, the chart also renders the webhook Service, the webhook
+# configurations and the Secret appwrapper-webhook-server-cert. The controller
+# makes the webhook certificate itself: it writes the Secret and puts its CA
+# into the webhook configurations. No cert-manager is necessary.
+# With false, the controller starts no webhook server and no certificate
+# rotator, and the pod has no webhook port and no certificate volume.
+webhooks:
+  enabled: false
+
+# -- The CRD appwrappers.workload.codeflare.dev.
+crd:
+  # The chart renders the CRD as a template, so `helm upgrade` updates it.
+  enabled: true
+  # keep: true adds helm.sh/resource-policy: keep. Then `helm uninstall` does
+  # not delete the CRD, and the AppWrappers of all namespaces stay. Set false
+  # when an uninstall must remove the component completely.
+  keep: true
+
+# -- The configuration of the controller (config.yaml in the ConfigMap
+# appwrapper-operator-config). The chart writes the keys below, and the
+# controller keeps its built-in defaults for the keys that are not set.
+# See pkg/config/config.go of the MiLaboratories build v1.2.3-milab.1.
+# The chart sets webhooksEnabled (from webhooks.enabled) and, with the
+# webhooks on, certManagement itself.
+# The controller reads this configuration only at start. The annotation
+# checksum/config of the pod restarts the controller when the configuration
+# changes.
+config:
+  appwrapper:
+    # The validating webhook checks the RBAC of the user for each wrapped
+    # object. It has an effect only with webhooks.enabled: true.
+    userRBACAdmissionCheck: true
+    # Kueue sets the queue of each AppWrapper from its label
+    # kueue.x-k8s.io/queue-name. Platforma sets this label on each AppWrapper,
+    # so no default queue is necessary. Empty = no default.
+    defaultQueueName: ""
+    # The number of AppWrappers that the controller reconciles in parallel.
+    # It never reconciles one AppWrapper in two workers at the same time.
+    # With 1 worker (the upstream behavior), the controller can fall behind
+    # in a burst of jobs and create the Jobs late. 0 = 1.
+    maxConcurrentReconciles: 8
+    # Fault tolerance. The keys that are not set keep the built-in defaults
+    # of the controller: admissionGracePeriod 1m, warmupGracePeriod 5m,
+    # failureGracePeriod 1m, resetPause 90s, retryLimit 3,
+    # deletionGracePeriod 10m, gracePeriodCeiling 24h, successTTLCeiling 168h.
+    # The controller reads each duration as an integer of nanoseconds
+    # (Go time.Duration in JSON), for example 60000000000 for 1m.
+    faultTolerance:
+      # The time that the pods of a workload have to leave the state
+      # Pending, from the creation of the components: 5m (300000000000).
+      # The built-in default is 1m.
+      # It must not be longer than warmupGracePeriod (default 5m), or the
+      # controller does not start. The chart checks this.
+      admissionGracePeriod: 300000000000
+  controllerManager:
+    health:
+      bindAddress: ":8081"
+    metrics:
+      bindAddress: ":8443"
+    leaderElection: true

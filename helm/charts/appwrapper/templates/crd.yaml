@@ -1,0 +1,25 @@
+{{- if .Values.crd.enabled }}
+{{- /*
+The CRD appwrappers.workload.codeflare.dev of upstream v1.2.3.
+The chart reads the upstream document from files/ and keeps its spec as it is.
+It sets only the labels and the annotations.
+*/ -}}
+{{- $raw := .Files.Get (include "appwrapper.crdFile" .) }}
+{{- if ne (sha256sum $raw) (include "appwrapper.crdSha256" .) }}
+{{- fail (printf "ERROR: %s changed (SHA-256 %s). Verify it against the upstream install.yaml and update appwrapper.crdSha256." (include "appwrapper.crdFile" .) (sha256sum $raw)) }}
+{{- end }}
+{{- $crd := fromYaml $raw }}
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: {{ $crd.metadata.name }}
+  labels:
+    {{- include "appwrapper.labels" . | nindent 4 }}
+  annotations:
+    {{- toYaml $crd.metadata.annotations | nindent 4 }}
+    {{- if .Values.crd.keep }}
+    helm.sh/resource-policy: keep
+    {{- end }}
+spec:
+  {{- toYaml $crd.spec | nindent 2 }}
+{{- end }}

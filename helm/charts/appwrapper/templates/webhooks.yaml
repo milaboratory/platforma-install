@@ -1,0 +1,50 @@
+{{- if .Values.webhooks.enabled }}
+{{- /*
+The webhook configurations of upstream v1.2.3. The controller puts its CA into
+clientConfig.caBundle at start. The chart does not set caBundle, so
+`helm upgrade` keeps the value of the controller.
+*/ -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: {{ include "appwrapper.mutatingWebhookName" . }}
+  labels:
+    {{- include "appwrapper.labels" . | nindent 4 }}
+webhooks:
+  - name: mappwrapper.kb.io
+    admissionReviewVersions: [v1]
+    clientConfig:
+      service:
+        name: {{ include "appwrapper.webhookServiceName" . }}
+        namespace: {{ .Release.Namespace }}
+        path: /mutate-workload-codeflare-dev-v1beta2-appwrapper
+    failurePolicy: Fail
+    rules:
+      - apiGroups: [workload.codeflare.dev]
+        apiVersions: [v1beta2]
+        operations: [CREATE]
+        resources: [appwrappers]
+    sideEffects: None
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ include "appwrapper.validatingWebhookName" . }}
+  labels:
+    {{- include "appwrapper.labels" . | nindent 4 }}
+webhooks:
+  - name: vappwrapper.kb.io
+    admissionReviewVersions: [v1]
+    clientConfig:
+      service:
+        name: {{ include "appwrapper.webhookServiceName" . }}
+        namespace: {{ .Release.Namespace }}
+        path: /validate-workload-codeflare-dev-v1beta2-appwrapper
+    failurePolicy: Fail
+    rules:
+      - apiGroups: [workload.codeflare.dev]
+        apiVersions: [v1beta2]
+        operations: [CREATE, UPDATE]
+        resources: [appwrappers]
+    sideEffects: None
+{{- end }}

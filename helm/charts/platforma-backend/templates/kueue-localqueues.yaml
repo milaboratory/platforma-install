@@ -1,0 +1,24 @@
+# =============================================================================
+# Kueue LocalQueues: one for each ClusterQueue of the infrastructure
+# =============================================================================
+# ui-tasks -> the UI ClusterQueue; light, medium, heavy -> the batch ClusterQueue.
+# =============================================================================
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: LocalQueue
+metadata:
+  name: {{ include "platforma-backend.kueue.uiQueueName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" . | nindent 4 }}
+spec:
+  clusterQueue: {{ .Values.jobs.clusterQueues.ui.name }}
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: LocalQueue
+metadata:
+  name: {{ include "platforma-backend.kueue.batchQueueName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" . | nindent 4 }}
+spec:
+  clusterQueue: {{ .Values.jobs.clusterQueues.batch.name }}

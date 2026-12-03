@@ -1,0 +1,151 @@
+# =============================================================================
+# Routes to the Gateways of the infrastructure: one route for each entry point
+# with a gateway. The gRPC traffic goes to the Service <release>, port 6345.
+# =============================================================================
+# The objects that an implementation attaches to the Service (health check,
+# stream timeouts) are made one time for each implementation in use.
+# =============================================================================
+{{- $svc := include "platforma-backend.fullname" . }}
+{{- $impls := list }}
+{{- range $ep := (include "platforma-backend.entryPoints" . | fromYaml).items }}
+{{- if eq $ep.type "gateway" }}
+{{- $gw := $ep.gateway }}
+{{- if not (has $gw.implementation $impls) }}
+{{- $impls = append $impls $gw.implementation }}
+{{- end }}
+---
+# Entry point {{ $ep.path }}: {{ $ep.host }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: {{ if eq $gw.implementation "azure-agc" }}GRPCRoute{{ else }}HTTPRoute{{ end }}
+metadata:
+  name: {{ $ep.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: api
+  {{- with $gw.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    - name: {{ $gw.name }}
+      {{- with $gw.namespace }}
+      namespace: {{ . }}
+      {{- end }}
+      {{- with $gw.sectionName }}
+      sectionName: {{ . }}
+      {{- end }}
+  hostnames:
+    - {{ $ep.host | quote }}
+  rules:
+    - backendRefs:
+        - name: {{ $svc }}
+          port: 6345
+{{- end }}
+{{- end }}
+{{- if and .Values.network.backendSecurityPolicy (not (has "gke-gateway" $impls)) }}
+{{- fail "network.backendSecurityPolicy: only the gateway implementation gke-gateway supports a backend security policy" }}
+{{- end }}
+{{- range $impl := $impls }}
+{{- if eq $impl "aws-load-balancer-controller" }}
+---
+# The target group of the load balancer: targets by IP, gRPC, and the gRPC
+# health check of the backend.
+apiVersion: gateway.k8s.aws/v1beta1
+kind: TargetGroupConfiguration
+metadata:
+  name: {{ $svc }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  targetReference:
+    name: {{ $svc }}
+  defaultConfiguration:
+    targetType: ip
+    {{- if $.Values.network.tls.enabled }}
+    protocol: HTTPS
+    {{- end }}
+    protocolVersion: GRPC
+    healthCheckConfig:
+      {{- if $.Values.network.tls.enabled }}
+      healthCheckProtocol: HTTPS
+      {{- end }}
+      healthCheckPath: /grpc.health.v1.Health/Check
+      matcher:
+        grpcCode: "0"
+{{- end }}
+{{- if eq $impl "gke-gateway" }}
+---
+# The gRPC health check of the backend.
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: {{ $svc }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  default:
+    config:
+      type: GRPC
+      grpcHealthCheck:
+        portSpecification: USE_FIXED_PORT
+        port: 6345
+  targetRef:
+    group: ""
+    kind: Service
+    name: {{ $svc }}
+---
+# The default timeout of the backend service of a GKE load balancer is 30 s. It
+# stops each gRPC stream after 30 s. The streams of Go clients last up to 12 h.
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: {{ $svc }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  default:
+    timeoutSec: 86400
+    {{- with $.Values.network.backendSecurityPolicy }}
+    # A Cloud Armor policy, for example an allow-list of the addresses of the
+    # users.
+    securityPolicy: {{ . | quote }}
+    {{- end }}
+  targetRef:
+    group: ""
+    kind: Service
+    name: {{ $svc }}
+{{- end }}
+{{- if eq $impl "azure-agc" }}
+---
+# The gRPC health check of the backend. Without it, the load balancer checks
+# only the connection.
+apiVersion: alb.networking.azure.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: {{ $svc }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  targetRef:
+    group: ""
+    kind: Service
+    name: {{ $svc }}
+  default:
+    interval: 5s
+    timeout: 3s
+    healthyThreshold: 1
+    unhealthyThreshold: 2
+    port: 6345
+    grpc: {}
+{{- end }}
+{{- end }}

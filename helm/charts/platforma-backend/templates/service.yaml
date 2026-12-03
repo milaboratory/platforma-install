@@ -1,0 +1,66 @@
+# =============================================================================
+# Services: gRPC (<release>), metrics (<release>-metrics) and, with
+# debug: true, the debug API (<release>-debug).
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "platforma-backend.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+  {{- with .Values.network.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: grpc
+      port: 6345
+      targetPort: grpc
+      protocol: TCP
+      {{- with include "platforma-backend.grpcAppProtocol" . }}
+      appProtocol: {{ . | quote }}
+      {{- end }}
+  selector:
+    {{- include "platforma-backend.selectorLabels" . | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "platforma-backend.fullname" . }}-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" . | nindent 4 }}
+    app.kubernetes.io/component: metrics
+spec:
+  type: ClusterIP
+  ports:
+    - name: metrics
+      port: 9090
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    {{- include "platforma-backend.selectorLabels" . | nindent 4 }}
+{{- if .Values.debug }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "platforma-backend.fullname" . }}-debug
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "platforma-backend.labels" . | nindent 4 }}
+    app.kubernetes.io/component: debug
+spec:
+  type: ClusterIP
+  ports:
+    - name: debug
+      port: 9091
+      targetPort: debug
+      protocol: TCP
+  selector:
+    {{- include "platforma-backend.selectorLabels" . | nindent 4 }}
+{{- end }}

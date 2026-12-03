@@ -1,0 +1,18 @@
+Platforma backend: release {{ .Release.Name }}, namespace {{ .Release.Namespace }}.
+
+gRPC in the cluster: {{ include "platforma-backend.fullname" . }}.{{ .Release.Namespace }}.svc:6345
+Metrics:             {{ if .Values.network.tls.enabled }}https{{ else }}http{{ end }}://{{ include "platforma-backend.fullname" . }}-metrics.{{ .Release.Namespace }}.svc:9090/metrics
+External access:
+{{- range $ep := (include "platforma-backend.entryPoints" . | fromYaml).items }}
+{{- if eq $ep.type "gateway" }}
+  https://{{ $ep.host }} (route to Gateway {{ default $.Release.Namespace $ep.gateway.namespace }}/{{ $ep.gateway.name }}{{ with $ep.gateway.sectionName }}, listener {{ . }}{{ end }}, implementation {{ $ep.gateway.implementation }})
+{{- else }}
+  https://{{ $ep.host }} (Ingress, class {{ $ep.ingress.className }})
+{{- end }}
+{{- else }}     none (network.entryPoints is empty)
+{{- end }}
+Sign-in:             {{ if include "platforma-backend.auth.singleUser" . }}single-user mode{{ else }}providers {{ range $i, $p := .Values.auth.providers }}{{ if $i }}, {{ end }}{{ $p.name }}{{ end }}{{ end }}
+GPU jobs:            {{ if include "platforma-backend.gpuEnabled" . }}on{{ else }}off{{ end }}
+
+"helm uninstall" keeps the PersistentVolumeClaims of the database, the logs and the workspace.
+Debug API: kubectl -n {{ .Release.Namespace }} port-forward deploy/{{ include "platforma-backend.fullname" . }} 9091{{ if .Values.network.tls.enabled }} (HTTPS only){{ end }}

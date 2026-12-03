@@ -1,0 +1,92 @@
+# =============================================================================
+# Example values: AWS (EKS)
+# =============================================================================
+# - Primary storage: an S3 bucket. The backend gets access with IRSA (the IAM
+#   role in the annotation of its ServiceAccount).
+# - Workspace: the StorageClass platforma-workspace of the infrastructure, on
+#   EFS (an access point with the owner 1010:1010).
+# - External access: one entry point, a route to the Gateway platforma-gateway,
+#   which the AWS Load Balancer Controller runs.
+#
+# All names below are placeholders. Replace them with the names of your
+# infrastructure. The namespace has these Secrets before the install:
+#   platforma-license         (key MI_LICENSE)
+#   platforma-master-secret   (key master-secret)
+#   platforma-users           (key htpasswd)
+#
+#   helm install platforma oci://ghcr.io/milaboratory/platforma-install/platforma-backend \
+#     --version <chart version> -n platforma -f aws.yaml
+# =============================================================================
+
+runAs: { user: 1010, group: 1010 }   # the owner of the EFS access point
+
+jobs:
+  # Allocatable of one batch node (for example m7i.4xlarge: 16 vCPU, 64 GiB).
+  maxRequest:
+    cpu: 15
+    memory: 55Gi
+    # Allocatable of one GPU node and the VRAM of its GPU. Remove for no GPU jobs.
+    gpu: { vram: 24Gi, cpu: 46, memory: 168Gi }
+  serviceAccount:
+    name: platforma-jobs
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/platforma-jobs
+
+backend:
+  serviceAccount:
+    name: platforma-backend
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/platforma-backend
+
+network:
+  entryPoints:
+    - host: platforma.example.com
+      gateway:
+        name: platforma-gateway
+        namespace: platforma-gateway
+        sectionName: platforma
+        implementation: aws-load-balancer-controller
+    # Optional: a second, internal host on an internal ALB, with an Ingress.
+    # - host: platforma.internal.example.com
+    #   ingress:
+    #     className: alb
+    #     annotations:
+    #       alb.ingress.kubernetes.io/scheme: internal
+    #       alb.ingress.kubernetes.io/target-type: ip
+    #       alb.ingress.kubernetes.io/backend-protocol-version: GRPC
+    #       alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    #       alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:eu-central-1:111122223333:certificate/example
+    #       alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    #       alb.ingress.kubernetes.io/healthcheck-path: /grpc.health.v1.Health/Check
+    #       alb.ingress.kubernetes.io/success-codes: "0"
+
+volumes:
+  database: { storageClass: platforma-database, size: 50Gi }
+  logs: { enabled: true, storageClass: platforma-logs, size: 30Gi }
+  workspace: { storageClass: platforma-workspace, size: 1Ti }
+  # gp3 with 16000 IOPS needs at least 32Gi. The largest gp3 volume is 16Ti.
+  scratch: { enabled: true, storageClass: platforma-scratch, minSize: 32Gi, maxSize: 16Ti }
+
+primaryStorage:
+  s3:
+    bucket: platforma-primary-111122223333
+    region: eu-central-1
+
+dataLibraries:
+  - id: sequencing-archive
+    name: "Sequencing archive"
+    s3:
+      bucket: example-sequencing-archive
+      region: eu-central-1
+
+# Optional: a pull-through cache of the software images in ECR.
+# registries:
+#   defaultDockerRegistry: 111122223333.dkr.ecr.eu-central-1.amazonaws.com/pl-open/milaboratories/pl-containers
+
+auth:
+  providers:
+    - name: local
+      title: "Local password"
+      htpasswd:
+        secret: { name: platforma-users, key: htpasswd }
+      adminUsers: ["admin"]

@@ -1,0 +1,481 @@
+# =============================================================================
+# platforma-backend: one Platforma backend instance in one namespace
+# =============================================================================
+# The chart creates objects in the namespace of the release only. Write rights
+# in this namespace (the Kubernetes role "admin" of the namespace) are enough.
+#
+# The infrastructure gives the cluster-wide objects before the install: Kueue
+# and AppWrapper, the ClusterQueues and their priority classes, the
+# StorageClasses, the Gateway (or an Ingress controller), the node pools and
+# the cloud identity. The default names below have the prefix "platforma-".
+# Change a name only when your infrastructure uses a different name.
+#
+# REQUIRED marks a value with no default. The render stops when it is not set.
+#
+# A secret is never a value of this chart. A value that holds a secret is a
+# reference {name, key} to a Secret in the namespace. The chart does not create
+# Secrets.
+#
+# values.schema.json refuses an unknown key (a typo) and a value of the wrong
+# type, for example an inline secret.
+# =============================================================================
+
+# -- Debug mode. The debug API (port 9091) is always on.
+#   false: the debug API listens on 127.0.0.1 only (use kubectl port-forward).
+#   true:  the debug API listens on all interfaces and gets the Service
+#          <release>-debug. The log level is "debug". The backend keeps the
+#          working directory of each job for 24 h after the job.
+debug: false
+
+# -- User and group of the backend pod and of all job pods. The same user and
+# group own the workspace. The infrastructure gives these numbers.
+runAs: { user: 1010, group: 1010 }
+
+# =============================================================================
+# JOBS
+# =============================================================================
+jobs:
+  # -- Kueue ClusterQueues and WorkloadPriorityClasses of the infrastructure.
+  # The chart creates one LocalQueue for each ClusterQueue.
+  # Backend queues: ui-tasks -> ui; heavy -> batch high; medium -> batch
+  # normal; light -> batch low.
+  # The backend reads the two ClusterQueues for the statistics of the
+  # instance. It needs get, list and watch on them. The infrastructure gives
+  # these rights. Without them, the statistics show the jobs of this instance
+  # only, with no totals of the queues.
+  clusterQueues:
+    ui:
+      name: platforma-ui
+      priorityClass: platforma-ui
+    batch:
+      name: platforma-batch
+      priorityClasses: { low: platforma-low, normal: platforma-normal, high: platforma-high }
+
+  # -- Attempts of a job and its time limits before it runs. Durations are Go
+  # durations (for example 10m, 90s, 1h30m).
+  scheduling:
+    # -- The maximum number of attempts of one job, counting the first run. A
+    # workflow can run a failed job again until it gets to this number. A
+    # whole number, 1 or more. 1 = no second attempt.
+    maxAttempts: 3
+    # -- After Kueue admits a job, all its pods must be Ready in this time
+    # (scheduling, node scale-up, volumes, image pull). Else the job fails.
+    # More than 0, and not more than 24h (the maximum grace period of the
+    # AppWrapper controller).
+    warmupTimeout: 30m
+    # -- A GPU job fails as "GPU missed" when its pod is not on a GPU node in
+    # this time. Then the workflow can run the CPU variant of the job. Must
+    # be lower than warmupTimeout. 0 = off: a GPU job waits as any other job
+    # does. Without GPU jobs the backend does not use it.
+    gpuTimeout: 10m
+
+  # -- The Secret with the values that jobs can ask for. A job pod gets no
+  # Secret by default: it gets only the keys that its run asks for (for
+  # example MI_LICENSE for MiXCR), as environment variables. Empty name = the
+  # license Secret (secrets.license.name).
+  secrets: { name: "" }
+
+  # -- Show the load of the two ClusterQueues in the Desktop App (quota, usage,
+  # waiting jobs). The backend ServiceAccount needs get, list and watch on
+  # these ClusterQueues; the infrastructure gives these rights. false = no
+  # queue statistics in the Desktop App.
+  queueStatistics: true
+
+  # -- The largest request of one job. The backend makes a larger request
+  # smaller. Take cpu and memory from the allocatable of one batch node: the
+  # same node group for both. Allocatable is what one job can use on the node,
+  # not the size of the node.
+  maxRequest:
+    # -- REQUIRED: whole cores. Allocatable CPU of one batch node, as an integer
+    # (for example 15). null = not set: the render stops with a message.
+    cpu: null
+    # -- REQUIRED. Allocatable memory of the same node (for example 55Gi).
+    memory: ""
+    # -- GPU jobs. Empty: no GPU jobs. Otherwise the VRAM of one GPU, and the
+    # allocatable CPU (whole cores, an integer) and memory of one GPU node.
+    #   gpu: { vram: 24Gi, cpu: 46, memory: 168Gi }
+    gpu: {}
+
+  # -- Extra attempts for a job that fails because its node was too slow to
+  # pull the software image. 0 = no extra attempts.
+  imagePullMaxRetries: 2
+
+  image:
+    # -- Image pull Secrets of the job pods, for a mirror of the software images
+    # that needs credentials: [{name: <Secret in the namespace>}].
+    # [] = none. Not necessary when the nodes pull with their cloud identity.
+    pullSecrets: []
+
+  # -- Annotations of all job pods.
+  podAnnotations: {}
+
+  # -- ServiceAccount of all job pods. The infrastructure binds the cloud
+  # identity to this name, so the name comes from the infrastructure.
+  # name is REQUIRED (for example platforma-jobs). The chart copies the
+  # annotations, for example eks.amazonaws.com/role-arn.
+  serviceAccount: { create: true, name: "", annotations: {} }
+
+# =============================================================================
+# REGISTRIES
+# =============================================================================
+registries:
+  # -- Registry, cache or mirror of the software images of the public blocks.
+  # It replaces containers.pl-open.science/milaboratories/pl-containers in the
+  # image names. The tag does not change. Empty = no change.
+  defaultDockerRegistry: ""
+  # -- More registries for the software of custom blocks (registry hosts).
+  trustedDockerRegistries: []
+  # -- URL of the static assets. It replaces https://bin.pl-open.science/.
+  assetsRegistryURL: ""
+
+# =============================================================================
+# NETWORK
+# =============================================================================
+network:
+  # -- The entry points of the backend: one host and one way in for each item.
+  # [] = no external access. Each item has:
+  #   host:    REQUIRED. The host name, for example platforma.example.com.
+  #            Each host is in the list one time only.
+  #   gateway: a route to a Gateway of the infrastructure, or
+  #   ingress: an Ingress. Set exactly one of gateway and ingress.
+  # The chart makes one route or one Ingress for each item, with the name
+  # <release>-<host>. All items send the traffic to the Service below.
+  #
+  # gateway (the values below are the defaults):
+  #   name: platforma-gateway
+  #   namespace: platforma-gateway   # "" = the namespace of the release
+  #   sectionName: platforma         # the listener; "" = each listener whose
+  #                                  # hostname matches the host
+  #   implementation: ""             # REQUIRED. One of:
+  #     aws-load-balancer-controller: HTTPRoute + TargetGroupConfiguration
+  #     gke-gateway:                  HTTPRoute + HealthCheckPolicy + GCPBackendPolicy
+  #     azure-agc:                    GRPCRoute + HealthCheckPolicy
+  #     generic:                      HTTPRoute only. The infrastructure sets the
+  #                                   gRPC health check and the stream timeouts.
+  #   annotations: {}                # annotations of the route
+  # The objects on the Service (all but the route) are made one time for each
+  # implementation, not one time for each entry point.
+  #
+  # ingress:
+  #   className: ""                  # REQUIRED. The IngressClass.
+  #   annotations: {}                # the controller must route gRPC to the backend
+  #   tlsSecret: { name: "" }        # a Secret of type kubernetes.io/tls. The
+  #                                  # controller reads it. "" = no TLS block.
+  #
+  # Example: a public host on a Gateway and an internal host on an Ingress.
+  #   entryPoints:
+  #     - host: platforma.example.com
+  #       gateway: { implementation: aws-load-balancer-controller }
+  #     - host: platforma.internal.example.com
+  #       ingress: { className: nginx, annotations: { nginx.ingress.kubernetes.io/backend-protocol: GRPC } }
+  entryPoints: []
+
+  # -- A reference to a security object of the cloud that the Gateway
+  # implementation attaches to the backend Service, for example an allow-list
+  # of addresses. "" = no policy. Its meaning depends on the implementation:
+  #   gke-gateway: the name of a Cloud Armor security policy in the project of
+  #                the cluster (GCPBackendPolicy securityPolicy).
+  # The other implementations do not support it: the chart refuses a value.
+  backendSecurityPolicy: ""
+
+  # -- The Service of the gRPC port (6345). One Service for all entry points.
+  service:
+    # -- Annotations of the Service, for controllers that read their settings
+    # from the Service.
+    annotations: {}
+    # -- appProtocol of the gRPC port.
+    #   ~ (default): kubernetes.io/h2c when an entry point is a gateway and
+    #                network.tls is off; else none
+    #   "":          none
+    #   other value: used as it is
+    appProtocol: ~
+
+  # -- TLS on the backend pod, the same for all entry points. The Secret is of
+  # type kubernetes.io/tls (keys tls.crt and tls.key). When enabled, all ports
+  # of the pod serve TLS only. The probes then use HTTPS.
+  tls:
+    enabled: false
+    secret: { name: platforma-backend-tls }
+
+# =============================================================================
+# CA BUNDLE
+# =============================================================================
+# A ConfigMap with a full CA bundle: the public CAs and the private CAs in one
+# PEM file. The backend pod and all job pods mount it read-only at filePath,
+# and get the CA variables of common software (SSL_CERT_FILE and others).
+caBundle:
+  # -- The ConfigMap with the bundle. Empty name = no custom bundle.
+  configMap: { name: "", key: ca-certificates.crt }
+  # -- The one path of the bundle in all pods.
+  filePath: /etc/ssl/certs/ca-certificates.crt
+
+# =============================================================================
+# SECRETS
+# =============================================================================
+# The Secrets exist in the namespace before the install.
+secrets:
+  # -- The Platforma license.
+  license: { name: platforma-license, key: MI_LICENSE }
+  # -- The master secret: the root key for the encryption of secrets in the
+  # database and for the signatures of the sessions. A change of it makes all
+  # sessions and all encrypted data invalid.
+  #   kubectl create secret generic platforma-master-secret \
+  #     --from-literal=master-secret="$(openssl rand -base64 32)"
+  masterSecret: { name: platforma-master-secret, key: master-secret }
+
+# =============================================================================
+# VOLUMES
+# =============================================================================
+# The chart creates the PersistentVolumeClaim <release>-<volume> for database,
+# logs and workspace. "helm uninstall" keeps them.
+# volumeName binds the claim to an existing PersistentVolume.
+volumes:
+  # -- The database (ReadWriteOnce).
+  database: { storageClass: platforma-database, size: 50Gi, volumeName: "" }
+  # -- The logs (ReadWriteOnce). enabled: false = logs go to stderr only.
+  logs: { enabled: true, storageClass: platforma-logs, size: 30Gi, volumeName: "" }
+  # -- The workspace (ReadWriteMany). The backend pod and all job pods mount it.
+  # existingClaim: a claim in the namespace to use instead of a new one.
+  # subPath: a directory in the volume for this instance. Empty = the root.
+  workspace: { storageClass: platforma-workspace, size: 1Ti, volumeName: "", existingClaim: "", subPath: "" }
+  # -- Scratch: a temporary volume of a job that asks for scratch space.
+  # enabled: false = the temporary directory of a job is on the workspace.
+  # minSize: the smallest volume of the StorageClass. "" = no minimum.
+  # maxSize: the largest volume of the StorageClass.
+  scratch: { enabled: false, storageClass: platforma-scratch, minSize: "", maxSize: 16Ti }
+
+# =============================================================================
+# PRIMARY STORAGE
+# =============================================================================
+# The bucket of the results. The Desktop App downloads from it with signed
+# links. Set s3 or gcs (the bucket of one of them).
+primaryStorage:
+  s3:
+    bucket: ""
+    # -- Required with AWS S3 (no endpoint).
+    region: ""
+    prefix: ""
+    # -- S3-compatible storage, for example MinIO. Empty = AWS S3.
+    endpoint: ""
+    # -- The address for the Desktop App, when it is different. No bucket name.
+    externalEndpoint: ""
+    # -- false for storage that does not support the SHA-256 checksums.
+    dataIntegrityChecks: true
+    # -- Keys in a Secret. Empty names = cloud identity of the backend.
+    secret:
+      accessKey: { name: "", key: access-key }
+      secretKey: { name: "", key: secret-key }
+  gcs:
+    bucket: ""
+    projectID: ""
+    prefix: ""
+    # -- The Google service account that signs the download links.
+    serviceAccount: ""
+
+# =============================================================================
+# DATA LIBRARIES
+# =============================================================================
+# Read-only sources of input data. Set s3, gcs or pvc in each library.
+dataLibraries: []
+# - id: demo                 # the ID of the library; do not change it after the first install
+#   name: "Demo data"        # the name that users see; empty = the ID
+#   s3:
+#     bucket: ""
+#     region: ""
+#     prefix: ""
+#     endpoint: ""           # S3-compatible storage, for example MinIO
+#     externalEndpoint: ""   # the address for the Desktop App, when different; no bucket name
+#     dataIntegrityChecks: true
+#     secret:                # empty = cloud identity
+#       accessKey: { name: "", key: "" }
+#       secretKey: { name: "", key: "" }
+# - id: references
+#   name: "Reference genomes"
+#   gcs:
+#     bucket: ""
+#     prefix: ""
+#     projectID: ""
+#     serviceAccount: ""     # the Google service account that signs the download links
+# - id: archive
+#   name: "Sequencing archive"
+#   pvc:
+#     existingClaim: ""      # REQUIRED: a PersistentVolumeClaim in the namespace
+#     subPath: ""            # a directory in the volume; empty = the root of the volume
+
+# =============================================================================
+# BACKEND POD
+# =============================================================================
+backend:
+  # -- tag: empty = the appVersion of the chart. pullSecrets: image pull
+  # Secrets ([{name}]), for a mirror that needs credentials.
+  image: { repository: quay.io/milaboratories/platforma, tag: "", pullPolicy: IfNotPresent, pullSecrets: [] }
+  # -- ~ = platforma.bio/pool: backend. {} = no node selector.
+  nodeSelector: ~
+  # -- ~ = the taint platforma.bio/pool=backend:NoSchedule. [] = no tolerations.
+  tolerations: ~
+  # -- Kubernetes affinity of the backend pod. It applies together with
+  # nodeSelector. {} = no affinity.
+  affinity: {}
+  # -- More labels of the backend pod (for example for cost allocation or for
+  # policy engines). They are not in the selector of the Deployment. The
+  # labels app.kubernetes.io/name and app.kubernetes.io/instance are refused:
+  # the selector uses them.
+  podLabels: {}
+  podAnnotations: {}
+  # -- For more than 30 concurrent users, set 16 CPU and 64Gi.
+  resources: { requests: { cpu: "8", memory: 32Gi }, limits: { cpu: "8", memory: 32Gi } }
+  # -- ServiceAccount of the backend pod. name is REQUIRED (for example
+  # platforma-backend). The infrastructure binds the cloud identity to it.
+  serviceAccount: { create: true, name: "", annotations: {} }
+
+# =============================================================================
+# SIGN-IN
+# =============================================================================
+# Set exactly one of singleUser.enabled and providers.
+auth:
+  # -- Who can get the list of users: users (all users), admins (only
+  # administrators) or nobody. Use admins on instances with many tenants.
+  # Renders '--show-user-list-to'.
+  showUserListTo: users
+
+  # -- Single-user mode: one user, with the token from the Secret.
+  singleUser:
+    enabled: false
+    token: { name: platforma-single-user-token, key: token }
+
+  # -- Sign-in providers. The order is the order that users see. Each entry
+  # has a unique lowercase name (RFC 1123, at most 40 characters) and one of
+  # the blocks sso, ldap or htpasswd. A change of the list (a provider added or
+  # removed) ends all sessions.
+  providers: []
+  # - name: entra
+  #   title: "Company SSO"                 # the text on the sign-in button
+  #   description: "Sign in with your company account"
+  #   sso:                                 # OIDC
+  #     issuer: "https://login.microsoftonline.com/<tenant-id>/v2.0"
+  #     clientID: ""
+  #     clientSecret: { name: "", key: client-secret }   # confidential clients only
+  #     scopes: ""                         # empty = openid profile email offline_access
+  #     userIDClaim: ""                    # empty = sub; Entra: oid
+  #     redirectPorts: []                  # loopback callback ports registered at the IdP
+  #     resource: ""                       # RFC 8707 audience
+  #     prompt: ""                         # none | login | consent | select_account
+  #     accessType: ""                     # online | offline
+  #     subjectTokenSource: ""             # access_token | id_token
+  #     jwtAlgorithms: []
+  #   google:                              # Google Workspace only: group lookup at sign-in
+  #     groupFetch: false
+  #     apiTimeout: 5s
+  #     apiRetries: 2
+  #
+  # - name: corp
+  #   title: "LDAP directory"
+  #   ldap:
+  #     url: "ldaps://ldap.example.com:636"
+  #     userDN: ""                         # direct bind ('%u' = the login), or:
+  #     bindDN: ""                         # search and bind
+  #     bindPassword: { name: "", key: bind-password }
+  #     baseDN: ""
+  #     userFilter: ""                     # for example "(uid=%u)"
+  #     searchRules: []                    # "<filter>|<baseDN>"
+  #     groupBaseDN: ""
+  #     startTLS: false
+  #     insecureTLS: false
+  #     trustedCA: { name: "", key: ca.crt }
+  #     clientCert:
+  #       cert: { name: "", key: tls.crt }
+  #       key: { name: "", key: tls.key }
+  #
+  # - name: local
+  #   title: "Local password"
+  #   htpasswd:
+  #     secret: { name: platforma-users, key: htpasswd }   # bcrypt: htpasswd -nB <user>
+  #
+  # Fields of every entry, for all types:
+  #   map: { login, email, displayName, fullName, groups }   claim or attribute of each user field
+  #   mapFields: {}                    custom fields of auth.extensionFields, as <field>: <claim>
+  #   lookUpAttr: ""                   the attribute that finds an existing user; empty = login
+  #   trustUnverifiedEmail: false      SSO: an email without email_verified counts as verified
+  #   createUsers: false               create a user at the first sign-in
+  #   adminUsers: []                   logins with the role admin
+  #   roles: { groups: [], groupRegexps: [], attrRegexps: [] }   "<role>=<group>", "<role>=<regex>", "<role>=<attr>=<regex>"
+
+  # -- Custom user fields for the whole instance. The providers fill them with mapFields.
+  extensionFields: []
+
+# =============================================================================
+# EXTRA SETTINGS OF THE BACKEND
+# =============================================================================
+# -- More backend flags. A flag that holds a secret is refused: use a Secret
+# reference. A sign-in flag (--auth-*, --auth.*, --sso-*, --admin-user) is
+# refused: use the auth values. A flag that a value of this chart sets is
+# refused: --runner-max-job-attempts (use jobs.scheduling.maxAttempts) and
+# --k8s-gpu-schedule-timeout (use jobs.scheduling.gpuTimeout), --show-user-list-to
+# and --no-show-user-list (use auth.showUserListTo). The flags --no-monitoring,
+# --monitoring-port and --monitoring-ip are refused: the probes use GET /health
+# on the metrics listener (port 9090). The license flags --license and
+# --license-file are refused: use secrets.license. The flags that open the
+# public HTTP listener (port 6347) are refused: --use-http, --listen-http-port,
+# --primary-storage-fs and --primary-storage-fs-url. That listener is for
+# single-server installations.
+extraArgs: []
+
+# -- Environment of the backend pod.
+#   variables:          {NAME: value}. A variable that holds a secret is refused.
+#   secretVariables:    [{name: NAME, secret: {name, key}}]
+#   configMapVariables: [{name: NAME, configMap: {name, key}}]
+# A variable that holds a secret is refused in configMapVariables too.
+# A sign-in variable (PL_AUTH_*, PL_SSO_*, PL_ADMIN_USERS) is refused in all
+# three lists: use the auth values.
+# PL_NO_MONITORING, PL_MONITORING_PORT and PL_MONITORING_IP are refused in all
+# three lists: the probes use GET /health on the metrics listener (port 9090).
+# PL_SHOW_USER_LIST_TO and PL_NO_SHOW_USER_LIST are refused in all three lists:
+# use auth.showUserListTo.
+# PL_LICENSE, MI_LICENSE, PL_LICENSE_FILE and MI_LICENSE_FILE are refused in all
+# three lists: use secrets.license.
+# PL_USE_HTTP, PL_LISTEN_HTTP_PORT, PL_PRIMARY_STORAGE_FS and
+# PL_PRIMARY_STORAGE_FS_URL are refused in all three lists: they open the public
+# HTTP listener (port 6347), which is for single-server installations.
+# Example of a proxy:
+#   variables:
+#     HTTPS_PROXY: http://proxy.example.com:3128
+#     HTTP_PROXY: http://proxy.example.com:3128
+#     NO_PROXY: .svc,.cluster.local,169.254.169.254
+env: { variables: {}, secretVariables: [], configMapVariables: [] }
+
+# =============================================================================
+# LOGGING
+# =============================================================================
+logging:
+  # -- Rotation of the log files on the logs volume.
+  rotation: { size: 1Gi, count: 10 }
+  # -- The tree changelog: the change summaries of each transaction, in a file
+  # of its own. Without the logs volume, the file is lost when the pod stops.
+  treeChangelog: { enabled: true, maxSize: 1Gi, maxBackups: 200 }
+
+# =============================================================================
+# CLEANUP
+# =============================================================================
+cleanup:
+  # -- A CronJob removes the finished AppWrappers (Succeeded, Failed) of this
+  # release that are older than maxAge. maxAge counts from the creation of the
+  # AppWrapper. The image must have kubectl and jq.
+  # registries.defaultDockerRegistry does not change this image. For a mirror,
+  # set image.repository. image.pullSecrets: image pull Secrets
+  # ([{name}]) for a mirror that needs credentials. [] = none.
+  appWrappers:
+    enabled: true
+    schedule: "0 3 * * *"
+    maxAge: 120h
+    image: { repository: containers.pl-open.science/milaboratories/pl-containers, tag: alpine.k8s.1.35.10, pullPolicy: IfNotPresent, pullSecrets: [] }
+
+# =============================================================================
+# VALIDATION
+# =============================================================================
+validation:
+  # -- The secret checks at render and install time:
+  #   - extraArgs, env.variables and env.configMapVariables do not hold a known
+  #     secret parameter of the backend;
+  #   - at install, each referenced Secret exists and has its key.
+  # Set false only when the installing user cannot read Secrets.
+  checkSecrets: true

@@ -1,0 +1,14 @@
+{{- /*
+The controller reads this ConfigMap at start (flag --config). A change of the
+configuration restarts the pod (annotation checksum/config in the Deployment).
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "appwrapper.configMapName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "appwrapper.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- include "appwrapper.config" . | nindent 4 }}
