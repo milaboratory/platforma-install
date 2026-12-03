@@ -1,5 +1,0 @@
-# platforma-tf-cloud-cluster always sets these values (gpu.tf). The defaults here are for a
-# manual test of the chart only. The module input components.gpu_node_ready.image holds the image.
-image: containers.pl-open.science/milaboratories/pl-containers:alpine.k8s.1.35.10
-startupTaint: nvidia.com/gpu-not-ready
-nodeSelector: {}

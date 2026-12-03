@@ -1,6 +1,0 @@
-apiVersion: v2
-name: gateway-api-crds
-description: Gateway API CRDs, standard channel (upstream standard-install.yaml, unchanged).
-type: application
-version: 1.6.0
-appVersion: v1.6.0

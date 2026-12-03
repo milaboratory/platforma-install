@@ -1,5 +1,0 @@
-apiVersion: v2
-name: platforma-gateway
-description: The GatewayClass, the LoadBalancerConfiguration and the Gateway of Platforma on AWS (AWS Load Balancer Controller, ALB).
-type: application
-version: 0.3.0
