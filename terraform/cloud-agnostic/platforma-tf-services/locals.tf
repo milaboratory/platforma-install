@@ -23,7 +23,7 @@ locals {
   # Platforma, use a new release of the module. A mirror or a local chart
   # directory must hold the same version.
   versions = {
-    platforma_backend_chart = "0.1.0-exp.2"
+    platforma_backend_chart = "0.1.0-exp.5"
   }
 
   # ---------------------------------------------------------------------------
