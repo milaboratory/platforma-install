@@ -37,7 +37,7 @@ locals {
     kueue_image_tag    = "v0.16.9"
     kueue_image_digest = "sha256:352371935859b277aea98873155b6ec46b7fad29829e8cc68a6a236b14cd28a4"
 
-    appwrapper_chart        = "0.2.0-exp.1"
+    appwrapper_chart        = "0.2.0-exp.2"
     appwrapper_image_tag    = "appwrapper-v1.2.3-milab.1"
     appwrapper_image_digest = "sha256:17bd6b488f3455a926ae5925ffffebfb740e68785a08f3370ea4ea392152dd35"
   }
