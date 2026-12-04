@@ -292,6 +292,7 @@ variable "primary_storage" {
   type = object({
     prefix                          = optional(string, "")
     abort_incomplete_multipart_days = optional(number, 7)
+    intelligent_tiering             = optional(bool, true)
   })
   default  = {}
   nullable = false
