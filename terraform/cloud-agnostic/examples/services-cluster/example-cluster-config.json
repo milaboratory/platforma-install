@@ -1,0 +1,101 @@
+{
+  "contract_version": 1,
+  "namespaces": [
+    "platforma"
+  ],
+  "node_pools": {
+    "backend": {
+      "node_selector": {
+        "platforma.bio/pool": "backend"
+      },
+      "tolerations": []
+    },
+    "ui": {
+      "node_selector": {
+        "platforma.bio/pool": "ui"
+      },
+      "tolerations": [],
+      "node_groups": [
+        {
+          "name": "ui",
+          "max_size": 2
+        }
+      ]
+    },
+    "batch": {
+      "node_selector": {
+        "platforma.bio/pool": "batch"
+      },
+      "tolerations": [
+        {
+          "key": "platforma.bio/pool",
+          "operator": "Equal",
+          "value": "batch",
+          "effect": "NoSchedule"
+        }
+      ],
+      "node_groups": [
+        {
+          "name": "batch-small",
+          "max_size": 4
+        },
+        {
+          "name": "batch-large",
+          "max_size": 2
+        }
+      ]
+    }
+  },
+  "autoscaling": {
+    "enabled": false,
+    "provisioning_request": {
+      "cpu": null,
+      "gpu": null
+    }
+  },
+  "cloud_values": {
+    "jobs": {
+      "service_account": {
+        "name": "platforma-jobs"
+      }
+    },
+    "backend": {
+      "service_account": {
+        "name": "platforma-backend"
+      }
+    },
+    "network": {
+      "hosts": [
+        "platforma.example.com"
+      ],
+      "entry_points": [
+        {
+          "host": "platforma.example.com",
+          "ingress": {
+            "class_name": "nginx",
+            "tls_secret": {
+              "name": "platforma-tls"
+            }
+          }
+        }
+      ]
+    },
+    "primary_storage": {
+      "s3": {
+        "bucket": "platforma-data",
+        "region": "us-east-1",
+        "endpoint": "https://s3.example.com",
+        "secret": {
+          "access_key": {
+            "name": "platforma-s3",
+            "key": "access-key"
+          },
+          "secret_key": {
+            "name": "platforma-s3",
+            "key": "secret-key"
+          }
+        }
+      }
+    }
+  }
+}

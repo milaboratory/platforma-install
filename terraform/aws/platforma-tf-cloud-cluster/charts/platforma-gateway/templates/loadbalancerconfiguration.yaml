@@ -1,0 +1,46 @@
+apiVersion: gateway.k8s.aws/v1
+kind: LoadBalancerConfiguration
+metadata:
+  name: {{ .Values.gateway.name }}
+  namespace: {{ .Release.Namespace }}
+  {{- with .Values.labels }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  loadBalancerName: {{ .Values.loadBalancer.name | quote }}
+  scheme: {{ .Values.loadBalancer.scheme }}
+  # The security group comes from platforma-tf-cloud-base. The controller creates no security
+  # groups and changes no rules of the nodes, so it leaves no security groups at destroy.
+  securityGroups:
+    {{- toYaml .Values.loadBalancer.securityGroups | nindent 4 }}
+  manageBackendSecurityGroupRules: false
+  loadBalancerSubnets:
+    {{- range .Values.loadBalancer.subnets }}
+    - identifier: {{ . }}
+    {{- end }}
+  # The idle timeout is above the longest pause in a gRPC stream. The ALB default is 60 s.
+  {{- /* platforma-tf-cloud-base checks the same minimum (gateway.idle_timeout_seconds). This
+  second check guards a value that a person writes by hand for the chart. */}}
+  {{- $idle := int .Values.loadBalancer.idleTimeoutSeconds }}
+  {{- if lt $idle 300 }}
+  {{- fail "loadBalancer.idleTimeoutSeconds: use at least 300 s, above the longest pause in a gRPC stream" }}
+  {{- end }}
+  loadBalancerAttributes:
+    - key: idle_timeout.timeout_seconds
+      value: {{ $idle | toString | quote }}
+  {{- with .Values.loadBalancer.tags }}
+  tags:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if .Values.loadBalancer.certificateArn }}
+  listenerConfigurations:
+    - protocolPort: "HTTPS:{{ .Values.listener.port }}"
+      # An ALB HTTPS listener negotiates HTTP/2 with the client, as gRPC needs.
+      defaultCertificate: {{ .Values.loadBalancer.certificateArn | quote }}
+      {{- with .Values.loadBalancer.additionalCertificateArns }}
+      # More certificates. The ALB selects one by the host (SNI).
+      certificates:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- end }}

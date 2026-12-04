@@ -27,6 +27,11 @@ rules:
   - apiGroups: [""]
     resources: ["pods", "pods/log"]
     verbs: ["get", "list", "watch"]
+  # The backend adds the identity labels to the pods of jobs that an older
+  # backend version submitted (legacy adoption).
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["patch"]
   - apiGroups: [""]
     resources: ["events"]
     verbs: ["get", "list", "watch"]

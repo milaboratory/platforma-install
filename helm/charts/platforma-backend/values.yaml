@@ -35,6 +35,15 @@ runAs: { user: 1010, group: 1010 }
 # JOBS
 # =============================================================================
 jobs:
+  # -- The job watch of the backend.
+  watch:
+    podSource:
+      # -- Watch the job pods. The backend then gets OOM kills, evictions,
+      # preemptions and exit codes from Kubernetes. false is the escape hatch:
+      # the watch reads the AppWrapper only, as before. Then a GPU job with no
+      # GPU node is found only at the end of the AppWrapper warmup period, and
+      # a GPU image pull failure is reported as notScheduled.
+      enabled: true
   # -- Kueue ClusterQueues and WorkloadPriorityClasses of the infrastructure.
   # The chart creates one LocalQueue for each ClusterQueue.
   # Backend queues: ui-tasks -> ui; heavy -> batch high; medium -> batch

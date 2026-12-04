@@ -1,0 +1,6 @@
+# platforma-tf-cloud-cluster always sets these values (gpu.tf). They have no default here: the
+# module input components.gpu_node_ready.image holds the image, and platforma-tf-cloud-base gives
+# the startup taint. For a manual test of the chart, set them with --set.
+image: ""
+startupTaint: ""
+nodeSelector: {}

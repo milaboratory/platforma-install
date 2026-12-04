@@ -6,7 +6,7 @@ The chart creates objects in the namespace of the release only. Write rights in 
 are enough to install it (the Kubernetes role `admin` of the namespace; the role `edit` cannot
 create Roles). The cluster-wide objects come from the infrastructure.
 
-Status: 0.1.0. The names of the values can change before 1.0.
+The chart has the version of the Platforma release, and its appVersion selects the backend image of that release.
 
 ## Before you install
 

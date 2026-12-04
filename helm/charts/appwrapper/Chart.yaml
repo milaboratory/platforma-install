@@ -3,7 +3,7 @@ name: appwrapper
 description: AppWrapper controller and CRD (project-codeflare/appwrapper) for Platforma, with the MiLaboratories build of the controller
 type: application
 # The version of this chart. Change it at each change of the chart.
-version: 0.2.0-exp.7
+version: 0.2.0
 # The upstream AppWrapper release that the chart installs. The image is the
 # MiLaboratories build of this release (values.yaml, image).
 appVersion: "v1.2.3"

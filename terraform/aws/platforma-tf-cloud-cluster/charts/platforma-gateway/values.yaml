@@ -1,0 +1,28 @@
+# platforma-tf-cloud-cluster always sets these values (gateway.tf). The default names here are for
+# a manual test of the chart only. The module input names.gateway holds the default names.
+gatewayClassName: platforma-alb
+# The labels of the GatewayClass, the Gateway and the LoadBalancerConfiguration.
+labels: {}
+gateway:
+  name: platforma-gateway
+# The protocol and the port of all listeners: HTTPS:443 with a certificate, else HTTP:80.
+listener:
+  protocol: HTTPS
+  port: 443
+# One listener for each host: name (the sectionName of the routes) and hostname ("" = all hosts).
+listeners:
+  - name: platforma
+    hostname: ""
+# The namespaces of the Platforma instances: the listener accepts routes from them only.
+namespaces: []
+loadBalancer:
+  name: ""
+  scheme: internet-facing
+  subnets: []
+  securityGroups: []
+  certificateArn: ""
+  # More certificates of the HTTPS listener. The ALB selects one by the host (SNI).
+  additionalCertificateArns: []
+  # The ALB attribute idle_timeout.timeout_seconds: at least 300 s; the ALB accepts at most 4000 s.
+  idleTimeoutSeconds: 3600
+  tags: {}
