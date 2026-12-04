@@ -234,6 +234,11 @@ variable "primary_storage" {
     - prefix: the key prefix of Platforma in the bucket.
     - abort_incomplete_multipart_days: the lifecycle rule of a created bucket deletes an incomplete
       multipart upload after this number of days. The rule is recommended, not required.
+    - intelligent_tiering: a lifecycle rule of a created bucket moves the objects to S3
+      Intelligent-Tiering, instant tiers only, so the backend reads every object as before. An
+      object not read for 30 days costs less, and less again after 90 days. S3 charges about $0.01
+      per 1,000 objects moved, once, and about $0.0025 per 1,000 objects a month for monitoring.
+      Objects under 128 KB stay in S3 Standard. Default: true.
   EOT
   type        = any
   default     = null

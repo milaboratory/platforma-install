@@ -78,6 +78,9 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "primary" {
 
 # Recommended, not required: delete an incomplete multipart upload after
 # primary_storage.abort_incomplete_multipart_days days (default 7). Its parts cost storage.
+# With primary_storage.intelligent_tiering (default true), move the objects to S3
+# Intelligent-Tiering: the one class change that fact 630 allows. Its archive tiers need a
+# separate aws_s3_bucket_intelligent_tiering_configuration and stay off.
 resource "aws_s3_bucket_lifecycle_configuration" "primary" {
   count  = local.create_bucket ? 1 : 0
   bucket = aws_s3_bucket.primary[0].id
@@ -88,6 +91,19 @@ resource "aws_s3_bucket_lifecycle_configuration" "primary" {
     filter {}
     abort_incomplete_multipart_upload {
       days_after_initiation = module.inputs.primary_storage.abort_incomplete_multipart_days
+    }
+  }
+
+  dynamic "rule" {
+    for_each = module.inputs.primary_storage.intelligent_tiering ? [1] : []
+    content {
+      id     = "intelligent-tiering"
+      status = "Enabled"
+      filter {}
+      transition {
+        days          = 0
+        storage_class = "INTELLIGENT_TIERING"
+      }
     }
   }
 }
