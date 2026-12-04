@@ -24,6 +24,21 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "watch": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "podSource": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
         "clusterQueues": {
           "type": "object",
           "additionalProperties": false,

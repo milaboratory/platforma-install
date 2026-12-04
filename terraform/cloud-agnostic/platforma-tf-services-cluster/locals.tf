@@ -2,8 +2,11 @@
 # Fixed values of the module: contract, versions, names and switches
 # =============================================================================
 # This file holds the values that many other files read. It has no resources.
-# A value that only one file uses is in that file. For example, capacity.tf
-# computes the quotas and the job limits, and queues.tf builds the Kueue objects.
+# The switches of the inputs are here, so one place shows what the module
+# installs, creates and reads. A computed value that only one file uses is in
+# that file. For example, capacity.tf computes the quotas and the job limits,
+# queues.tf builds the Kueue objects, and checks.tf computes provreq_enabled
+# for the CRD checks.
 # quantities.tf holds the helpers for Kubernetes quantities.
 # =============================================================================
 
@@ -22,8 +25,8 @@ locals {
   # ---------------------------------------------------------------------------
   # Pinned versions
   # ---------------------------------------------------------------------------
-  # The contract version 1 needs Kueue 0.16.1 or later, and AppWrapper v1.2.3 or
-  # later with the MiLaboratories build of the controller.
+  # The contract version 1 needs the minimum versions of the components in
+  # checks.tf, and AppWrapper with the MiLaboratories build of the controller.
   # Why our build: the upstream AppWrapper controller can read a Job that it has
   # just created from a cache that is not current. Then it does not find the
   # Job, and it fails the workload immediately ("MissingComponent"). The users
@@ -37,7 +40,7 @@ locals {
     kueue_image_tag    = "v0.16.9"
     kueue_image_digest = "sha256:352371935859b277aea98873155b6ec46b7fad29829e8cc68a6a236b14cd28a4"
 
-    appwrapper_chart        = "0.2.0-exp.7"
+    appwrapper_chart        = "0.2.0"
     appwrapper_image_tag    = "appwrapper-v1.2.3-milab.1"
     appwrapper_image_digest = "sha256:17bd6b488f3455a926ae5925ffffebfb740e68785a08f3370ea4ea392152dd35"
   }
@@ -79,11 +82,6 @@ locals {
   # true: a cluster autoscaler adds the nodes, and the quota is max_size x
   # allocatable. false: the quota is the capacity of the nodes that exist now.
   autoscaling = module.inputs.cluster_config.autoscaling.enabled
-
-  # true when at least one kind of job (cpu, gpu) has a ProvisioningRequest class.
-  provreq_enabled = anytrue([
-    for class in values(module.inputs.cluster_config.autoscaling.provisioning_request) : class != null
-  ])
 
   # ---------------------------------------------------------------------------
   # Node pools and job pools

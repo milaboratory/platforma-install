@@ -1,0 +1,6 @@
+apiVersion: v2
+name: provisioning-request-crd
+description: The ProvisioningRequest CRD (autoscaling.x-k8s.io) of the cluster autoscaler 1.35.0, unchanged.
+type: application
+version: 1.35.0
+appVersion: 1.35.0

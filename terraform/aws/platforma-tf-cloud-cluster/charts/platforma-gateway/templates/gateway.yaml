@@ -1,0 +1,38 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Values.gateway.name }}
+  namespace: {{ .Release.Namespace }}
+  {{- with .Values.labels }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  gatewayClassName: {{ .Values.gatewayClassName }}
+  infrastructure:
+    parametersRef:
+      group: gateway.k8s.aws
+      kind: LoadBalancerConfiguration
+      name: {{ .Values.gateway.name }}
+  listeners:
+    # One listener for each host of Platforma.
+    {{- if not .Values.listeners }}
+    {{- fail "listeners: give at least one listener" }}
+    {{- end }}
+    {{- range .Values.listeners }}
+    - name: {{ .name }}
+      protocol: {{ $.Values.listener.protocol }}
+      port: {{ $.Values.listener.port }}
+      {{- with .hostname }}
+      hostname: {{ . | quote }}
+      {{- end }}
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  {{- toYaml $.Values.namespaces | nindent 18 }}
+    {{- end }}
