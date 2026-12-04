@@ -245,8 +245,9 @@ gives a clear message, not an API error.
 
 ### Pinned Versions and Mirrors
 
-The module pins the chart versions of Kueue and AppWrapper, and the tags and digests of their
-images. A digest pins the content of an image: a tag can move, a digest cannot. The inputs can
+The module pins the chart versions of Kueue and AppWrapper, and the tag and digest of the Kueue
+image. The AppWrapper chart of MiLaboratories pins the tag and digest of its image itself, so the
+pinned chart version also pins the image. A digest pins the content of an image: a tag can move, a digest cannot. The inputs can
 change only the source of a chart or an image, for example a mirror. The mirror must hold the same
 versions. See [Versions](https://docs.platforma.bio/reference-versions/),
 [Mirror Helm charts](https://docs.platforma.bio/registries-mirroring-helm-charts/) and

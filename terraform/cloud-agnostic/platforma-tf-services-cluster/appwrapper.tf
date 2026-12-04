@@ -6,7 +6,7 @@
 # backend wraps each job in an AppWrapper.
 #
 # The module installs the chart `appwrapper` of MiLaboratories at the pinned
-# version, with the MiLaboratories build of the controller image, pinned by tag
+# version. The chart pins the MiLaboratories build of the controller image by tag
 # and digest. The comment "Pinned versions" in locals.tf tells why. The
 # configuration of the controller (maxConcurrentReconciles 8,
 # admissionGracePeriod 5m) comes from the defaults of the chart. The admission
@@ -45,10 +45,9 @@ resource "helm_release" "appwrapper" {
   timeout         = 600
 
   values = [yamlencode({
+    # The tag and the digest come from the chart.
     image = {
       repository = module.inputs.components.appwrapper.image.repository
-      tag        = local.versions.appwrapper_image_tag
-      digest     = local.versions.appwrapper_image_digest
       pullPolicy = module.inputs.components.appwrapper.image.pull_policy
     }
     # The admission webhooks. Off by default: only the backend creates

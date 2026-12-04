@@ -85,7 +85,7 @@ Do not send requests to `/readyz` when the webhooks are off.
 | Value | Default | Description |
 |---|---|---|
 | `image.repository` | `containers.pl-open.science/milaboratories/pl-containers` | The controller image, or its mirror |
-| `image.tag` | `appwrapper-v1.2.3-milab.1` | The MiLaboratories build of v1.2.3 |
+| `image.tag` | `""` | Empty: `appwrapper-<appVersion>`, the MiLaboratories build of v1.2.3 (`appwrapper-v1.2.3-milab.1`) |
 | `image.digest` | `sha256:17bd6b48...52dd35` | Pins the image (multi-arch index: amd64, arm64). Empty = the tag only |
 | `image.pullPolicy` | `IfNotPresent` | |
 | `imagePullSecrets` | `[]` | Pull Secrets for a mirror that needs credentials |
@@ -135,6 +135,12 @@ milaboratory/appwrapper):
    without the webhooks, and test the chart with `webhooks.enabled` false and true.
 2. Put the new CRD document into `files/`, and change `appwrapper.crdFile` and
    `appwrapper.crdSha256` in `templates/_helpers.tpl`.
-3. Change `appVersion`, the image tag and digest, and the chart `version`. Get the digest of the
-   multi-arch index from quay.io and from `containers.pl-open.science`. They must be equal.
+3. Set `appVersion` to the new build (`vX.Y.Z-milab.N`): the image tag follows it. Set
+   `image.digest` to the digest of that tag, and the chart `version` to
+   `<upstream release>-milab.1`. Get the digest of the multi-arch index from quay.io and from
+   `containers.pl-open.science`. They must be equal.
+
+The chart `version` is `<upstream release>-milab.<N>`, for example `1.2.3-milab.1` for upstream
+v1.2.3. A change of the chart on the same upstream release adds 1 to N. `appVersion` is the
+build of the controller, and the image tag is `appwrapper-<appVersion>`.
 4. `helm lint` and `helm template` must be clean.

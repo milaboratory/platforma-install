@@ -2,11 +2,13 @@ apiVersion: v2
 name: appwrapper
 description: AppWrapper controller and CRD (project-codeflare/appwrapper) for Platforma, with the MiLaboratories build of the controller
 type: application
-# The version of this chart. Change it at each change of the chart.
-version: 0.2.0
-# The upstream AppWrapper release that the chart installs. The image is the
-# MiLaboratories build of this release (values.yaml, image).
-appVersion: "v1.2.3"
+# The version of this chart: <upstream AppWrapper release>-milab.<N>, for example
+# 1.2.3-milab.1 for upstream v1.2.3. N counts the MiLaboratories changes of the chart on top of
+# that upstream release: add 1 at each change, and start again at 1 for a new upstream release.
+version: 1.2.3-milab.1
+# The MiLaboratories build of the controller that the chart installs. The image tag is
+# appwrapper-<appVersion> (values.yaml, image.tag).
+appVersion: "v1.2.3-milab.1"
 kubeVersion: ">=1.31.0-0"
 
 keywords:

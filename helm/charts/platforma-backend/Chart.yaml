@@ -2,8 +2,8 @@ apiVersion: v2
 name: platforma-backend
 description: Platforma backend service. One instance in one namespace, on an infrastructure that meets the Platforma infrastructure contract.
 type: application
-version: 5.1.2
-appVersion: "5.1.2"
+version: 5.1.3
+appVersion: "5.1.3"
 kubeVersion: ">=1.35.0-0"
 
 keywords:
