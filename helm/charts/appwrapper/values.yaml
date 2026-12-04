@@ -24,11 +24,13 @@
 # - The admission and warmup grace periods start when the controller creates
 #   the components, not before.
 # The chart renders "<repository>:<tag>@<digest>". An empty digest gives
-# "<repository>:<tag>". A mirror must hold the same tag and digest.
+# "<repository>:<tag>". An empty tag gives appwrapper-<appVersion of Chart.yaml>, so the
+# tag has one source. The digest must be the digest of that tag: change the two together.
+# A mirror must hold the same tag and digest.
 # containers.pl-open.science is the proxy of quay.io.
 image:
   repository: containers.pl-open.science/milaboratories/pl-containers
-  tag: appwrapper-v1.2.3-milab.1
+  tag: ""
   digest: sha256:17bd6b488f3455a926ae5925ffffebfb740e68785a08f3370ea4ea392152dd35
   pullPolicy: IfNotPresent
 

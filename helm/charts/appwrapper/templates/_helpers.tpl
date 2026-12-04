@@ -42,22 +42,21 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 
 {{/*
 The controller image: <repository>:<tag>@<digest>, or <repository>:<tag>.
+An empty image.tag is appwrapper-<appVersion>.
 */}}
 {{- define "appwrapper.image" -}}
 {{- $img := .Values.image -}}
 {{- if not $img.repository -}}
 {{- fail "ERROR: image.repository is required." -}}
 {{- end -}}
-{{- if not $img.tag -}}
-{{- fail "ERROR: image.tag is required." -}}
-{{- end -}}
+{{- $tag := default (printf "appwrapper-%s" .Chart.AppVersion) $img.tag -}}
 {{- if and $img.digest (not (hasPrefix "sha256:" $img.digest)) -}}
 {{- fail (printf "ERROR: image.digest must start with \"sha256:\" (got %q)." $img.digest) -}}
 {{- end -}}
 {{- if $img.digest -}}
-{{- printf "%s:%s@%s" $img.repository $img.tag $img.digest -}}
+{{- printf "%s:%s@%s" $img.repository $tag $img.digest -}}
 {{- else -}}
-{{- printf "%s:%s" $img.repository $img.tag -}}
+{{- printf "%s:%s" $img.repository $tag -}}
 {{- end -}}
 {{- end }}
 

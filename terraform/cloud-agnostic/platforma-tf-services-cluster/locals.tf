@@ -30,9 +30,9 @@ locals {
   # Why our build: the upstream AppWrapper controller can read a Job that it has
   # just created from a cache that is not current. Then it does not find the
   # Job, and it fails the workload immediately ("MissingComponent"). The users
-  # see jobs that fail with no reason. The image tag appwrapper_image_tag is
-  # upstream v1.2.3 with this fix and with the fixes for a burst of jobs. The
-  # chart README (helm/charts/appwrapper) tells all fixes.
+  # see jobs that fail with no reason. The chart appwrapper pins this build: its
+  # appVersion gives the image tag, and its values give the digest. The chart
+  # README (helm/charts/appwrapper) tells all fixes.
   # A digest pins the content of an image: a tag can move, a digest cannot.
   # A mirror (chart_repository, image.repository) must hold the same versions.
   versions = {
@@ -40,9 +40,7 @@ locals {
     kueue_image_tag    = "v0.16.9"
     kueue_image_digest = "sha256:352371935859b277aea98873155b6ec46b7fad29829e8cc68a6a236b14cd28a4"
 
-    appwrapper_chart        = "0.2.0"
-    appwrapper_image_tag    = "appwrapper-v1.2.3-milab.1"
-    appwrapper_image_digest = "sha256:17bd6b488f3455a926ae5925ffffebfb740e68785a08f3370ea4ea392152dd35"
+    appwrapper_chart = "1.2.3-milab.1"
   }
 
   # ---------------------------------------------------------------------------

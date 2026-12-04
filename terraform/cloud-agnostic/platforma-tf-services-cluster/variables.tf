@@ -30,8 +30,8 @@ variable "components" {
     What the module installs and creates, and where it gets them. When the
     module does not install a component (install = false), the component must
     be in the cluster already. The module checks it at plan.
-    The module pins the versions of Kueue and AppWrapper, and the tags and
-    digests of their images. chart_repository and image.repository change only
+    The module pins the versions of Kueue and AppWrapper and of their images
+    (the AppWrapper chart pins its image). chart_repository and image.repository change only
     the source. A mirror must hold the same versions.
     The admission webhooks of AppWrapper are off by default
     (appwrapper.webhooks_enabled = false). Set true when other users can create

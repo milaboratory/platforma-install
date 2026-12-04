@@ -112,6 +112,5 @@ output "versions" {
     kueue_chart      = local.versions.kueue_chart
     kueue_image      = "${module.inputs.components.kueue.image.repository}:${local.versions.kueue_image_tag}@${local.versions.kueue_image_digest}"
     appwrapper_chart = local.versions.appwrapper_chart
-    appwrapper_image = "${module.inputs.components.appwrapper.image.repository}:${local.versions.appwrapper_image_tag}@${local.versions.appwrapper_image_digest}"
   }
 }
