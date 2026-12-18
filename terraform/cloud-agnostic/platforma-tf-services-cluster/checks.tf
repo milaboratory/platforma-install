@@ -43,6 +43,15 @@ locals {
 
   # The minimum versions of the components that the module does not install
   # (components.<name>.install = false). The contract version 1 needs them.
+  # The module checks only that the CRDs of these components exist. It does not
+  # check their versions: the version is in the image tag of the controller, and
+  # the module cannot find it automatically (the name of the controller and the
+  # tag depend on how the component was installed). The administrator must make
+  # sure that the installed versions are correct.
+  # For AppWrapper, we strongly recommend the MiLaboratories build of the
+  # controller. The upstream controller has bugs: it can lose workloads, cancel
+  # them at random, and start their pods in a way that wastes resources. The
+  # patches are in https://github.com/milaboratory/appwrapper.
   kueue_min_version      = "0.16.1"
   appwrapper_min_version = "v1.2.3"
 }

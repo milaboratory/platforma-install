@@ -13,7 +13,9 @@ backend_service = {
     # warmup_timeout: the time for all pods of a job to become ready.
     # gpu_timeout: the time for a GPU job to get a GPU node. It must be lower
     # than warmup_timeout.
-    scheduling = { max_attempts = 3, warmup_timeout = "30m", gpu_timeout = "10m" }
+    # default_time_limit: how long a job may run when its block sets no time
+    # limit. "0" means no default limit.
+    scheduling = { max_attempts = 3, warmup_timeout = "30m", gpu_timeout = "10m", default_time_limit = "30h" }
   }
 
   secrets = {

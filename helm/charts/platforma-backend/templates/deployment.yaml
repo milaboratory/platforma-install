@@ -101,6 +101,7 @@ spec:
             - "--runner-max-job-attempts={{ .Values.jobs.scheduling.maxAttempts }}"
             # Without GPU jobs the backend does not use it.
             - "--k8s-gpu-schedule-timeout={{ .Values.jobs.scheduling.gpuTimeout }}"
+            - "--runner-default-time-limit={{ .Values.jobs.scheduling.defaultTimeLimit }}"
             # The statistics of the instance come from its ClusterQueues. Each
             # name goes once: the backend adds the quota of all names.
             {{- if .Values.jobs.queueStatistics }}
@@ -169,6 +170,10 @@ spec:
             - "--license-file={{ include "platforma-backend.path.license" . }}/{{ .Values.secrets.license.key }}"
             - "--master-secret-file={{ $secrets }}/master-secret/{{ .Values.secrets.masterSecret.key }}"
             # Sign-in. Single-user mode gets the token in PL_AUTH_TOKEN.
+            {{- if include "platforma-backend.auth.singleUser" . }}
+            # The pod log often goes out of the cluster: keep the token out of the startup report.
+            - "--hide-startup-token"
+            {{- end }}
             {{- with include "platforma-backend.auth.providerArgs" . }}
             {{- . | nindent 12 }}
             {{- end }}

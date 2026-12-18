@@ -100,7 +100,7 @@ A size for the backend flags: a number with an optional unit. Args: value, path.
 Attempts of a job and its time limits before it runs. The AppWrapper controller does not
 take a warmup time above its maximum grace period (24h by default). A GPU
 job must fail before the warmup limit, so that the workflow can run its CPU
-variant.
+variant. The default time limit of a run is a Go duration, or 0 for none.
 */}}
 {{- define "platforma-backend.validate.scheduling" -}}
 {{- $s := .Values.jobs.scheduling -}}
@@ -116,6 +116,7 @@ variant.
 {{- if and (gt $gpu 0.0) (ge $gpu $warmup) -}}
   {{- fail (printf "ERROR: jobs.scheduling.gpuTimeout (%q) must be lower than jobs.scheduling.warmupTimeout (%q): else the warmup limit fails a GPU job first. Set a lower gpuTimeout, or 0 for off." (toString $s.gpuTimeout) (toString $s.warmupTimeout)) -}}
 {{- end -}}
+{{- $_ := include "platforma-backend.goDurationSeconds" (dict "value" $s.defaultTimeLimit "path" "jobs.scheduling.defaultTimeLimit") -}}
 {{- end }}
 
 {{- define "platforma-backend.validate.backend" -}}
@@ -271,7 +272,8 @@ auth.showUserListTo.
 {{- define "platforma-backend.validate.extraArgs" -}}
 {{- $owned := dict
       "--runner-max-job-attempts" "jobs.scheduling.maxAttempts"
-      "--k8s-gpu-schedule-timeout" "jobs.scheduling.gpuTimeout" -}}
+      "--k8s-gpu-schedule-timeout" "jobs.scheduling.gpuTimeout"
+      "--runner-default-time-limit" "jobs.scheduling.defaultTimeLimit" -}}
 {{- $probeFlags := list "--no-monitoring" "--monitoring-port" "--monitoring-ip" -}}
 {{- $userListFlags := list "--show-user-list-to" "--no-show-user-list" -}}
 {{- range $arg := default (list) .Values.extraArgs -}}

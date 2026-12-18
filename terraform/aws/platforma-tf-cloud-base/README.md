@@ -209,6 +209,11 @@ existing bucket keeps the policy of the administrator. The bucket and the regist
 S3-managed encryption. EFS uses the AWS managed KMS key of its service. The boot disks use the
 default EBS encryption key of the account. The module sets no customer managed KMS key.
 
+A bucket that the module creates moves its objects to S3 Intelligent-Tiering, with the instant
+tiers only (input `primary_storage.intelligent_tiering`, on by default). The backend reads each
+object as before, with no restore. Objects under 128 KB stay in S3 Standard. An existing bucket
+keeps the lifecycle rules of the administrator.
+
 ### Entry Point
 
 The Gateway is an ALB that the AWS Load Balancer Controller creates for the cluster module. This

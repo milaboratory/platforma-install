@@ -245,9 +245,10 @@ locals {
         }
       }
       scheduling = {
-        maxAttempts   = local.backend_service.jobs.scheduling.max_attempts
-        warmupTimeout = local.backend_service.jobs.scheduling.warmup_timeout
-        gpuTimeout    = local.backend_service.jobs.scheduling.gpu_timeout
+        maxAttempts      = local.backend_service.jobs.scheduling.max_attempts
+        warmupTimeout    = local.backend_service.jobs.scheduling.warmup_timeout
+        gpuTimeout       = local.backend_service.jobs.scheduling.gpu_timeout
+        defaultTimeLimit = local.backend_service.jobs.scheduling.default_time_limit
       }
       secrets         = { name = local.backend_service.jobs.secrets.name }
       queueStatistics = local.infrastructure.jobs.queue_statistics
