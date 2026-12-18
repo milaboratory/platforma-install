@@ -409,12 +409,16 @@ variable "backend_service" {
       # gpu_timeout: a GPU job fails when its pod is not on a GPU node in this
       # time. Then the workflow can run the CPU variant of the job. "0" sets
       # this limit off.
+      # default_time_limit: a job whose block sets no time limit of its own is
+      # stopped when its software ran this long, and fails as TimeIsUp. A
+      # block's own limit always wins. "0" sets this limit off.
       # The time limits are Go durations, for example "30m". gpu_timeout must
       # be lower than warmup_timeout. The chart checks this rule.
       scheduling = optional(object({
-        max_attempts   = optional(number, 3)
-        warmup_timeout = optional(string, "30m")
-        gpu_timeout    = optional(string, "10m")
+        max_attempts       = optional(number, 3)
+        warmup_timeout     = optional(string, "30m")
+        gpu_timeout        = optional(string, "10m")
+        default_time_limit = optional(string, "30h")
       }), {})
       # The Secret with the values that a job can ask for, for example the
       # license key MI_LICENSE. A job pod gets only the keys that it asks
@@ -661,6 +665,10 @@ variable "backend_service" {
   validation {
     condition     = var.backend_service.jobs.scheduling.max_attempts >= 1 && floor(var.backend_service.jobs.scheduling.max_attempts) == var.backend_service.jobs.scheduling.max_attempts
     error_message = "backend_service.jobs.scheduling.max_attempts must be a whole number, 1 or more."
+  }
+  validation {
+    condition     = var.backend_service.jobs.scheduling.default_time_limit == "0" || can(regex("^([0-9]+(\\.[0-9]+)?(ns|us|µs|μs|ms|s|m|h))+$", var.backend_service.jobs.scheduling.default_time_limit))
+    error_message = "backend_service.jobs.scheduling.default_time_limit must be a Go duration such as \"30h\" or \"90m\", or \"0\" for no default time limit."
   }
 
   # ---------------------------------------------------------------------------

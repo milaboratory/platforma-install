@@ -105,6 +105,13 @@
                 "integer",
                 "number"
               ]
+            },
+            "defaultTimeLimit": {
+              "type": [
+                "string",
+                "integer",
+                "number"
+              ]
             }
           }
         },

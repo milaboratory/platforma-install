@@ -42,7 +42,13 @@ jobs:
       # preemptions and exit codes from Kubernetes. false is the escape hatch:
       # the watch reads the AppWrapper only, as before. Then a GPU job with no
       # GPU node is found only at the end of the AppWrapper warmup period, and
-      # a GPU image pull failure is reported as notScheduled.
+      # a GPU image pull failure is reported as notScheduled. The hatch has no
+      # runSpan, so the time limit of k8s jobs is not enforced.
+      # The hatch is TEMPORARY: a safety switch for the transition period only.
+      # While it exists, runSpan stays optional in the watch config, and that is
+      # the only reason. When the hatch is dropped, runSpan and the
+      # timer == 'run' rule become mandatory, and the backend refuses at start a
+      # watch config without them.
       enabled: true
   # -- Kueue ClusterQueues and WorkloadPriorityClasses of the infrastructure.
   # The chart creates one LocalQueue for each ClusterQueue.
@@ -77,6 +83,12 @@ jobs:
     # be lower than warmupTimeout. 0 = off: a GPU job waits as any other job
     # does. Without GPU jobs the backend does not use it.
     gpuTimeout: 10m
+    # -- How long a job may run once its software started when its block sets
+    # no time limit of its own. Past the limit the job is stopped and the run
+    # is reported as TimeIsUp, which a block may handle with a fallback. A
+    # block's own limit always wins. 0 = off: a job without a limit of its own
+    # runs for as long as it takes.
+    defaultTimeLimit: 30h
 
   # -- The Secret with the values that jobs can ask for. A job pod gets no
   # Secret by default: it gets only the keys that its run asks for (for
@@ -418,8 +430,9 @@ auth:
 # -- More backend flags. A flag that holds a secret is refused: use a Secret
 # reference. A sign-in flag (--auth-*, --auth.*, --sso-*, --admin-user) is
 # refused: use the auth values. A flag that a value of this chart sets is
-# refused: --runner-max-job-attempts (use jobs.scheduling.maxAttempts) and
-# --k8s-gpu-schedule-timeout (use jobs.scheduling.gpuTimeout), --show-user-list-to
+# refused: --runner-max-job-attempts (use jobs.scheduling.maxAttempts),
+# --k8s-gpu-schedule-timeout (use jobs.scheduling.gpuTimeout) and
+# --runner-default-time-limit (use jobs.scheduling.defaultTimeLimit), --show-user-list-to
 # and --no-show-user-list (use auth.showUserListTo). The flags --no-monitoring,
 # --monitoring-port and --monitoring-ip are refused: the probes use GET /health
 # on the metrics listener (port 9090). The license flags --license and
